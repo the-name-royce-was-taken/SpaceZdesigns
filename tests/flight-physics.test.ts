@@ -60,6 +60,25 @@ describe("fixed-step flight solver",()=>{
   expect(yawTorque).toBeGreaterThan(0);
  });
 
+ it("cancels thrust torque for a symmetric active engine cluster",()=>{
+  const cluster:VehiclePhysics={...vehicle,centerOfMassM:{x:0,y:0,z:0},engines:[
+   {stage:1,thrustKN:40,ispSeconds:300,mountM:{x:-1,y:-1,z:0}},
+   {stage:1,thrustKN:40,ispSeconds:300,mountM:{x:1,y:-1,z:0}}
+  ],activationGroups:[1]};
+  const sim=new FlightSimulator(cluster);sim.launch();sim.activateNextStage();sim.state.position.x+=1000;
+  sim.step(1/120,{throttle:1,pitch:0,yaw:0});
+  const localZ=rotateByQuaternion(sim.state.orientation,{x:0,y:0,z:1});
+  const spin=sim.state.angularVelocity.x*localZ.x+sim.state.angularVelocity.y*localZ.y+sim.state.angularVelocity.z*localZ.z;
+  expect(Math.abs(spin)).toBeLessThan(1e-10);
+ });
+ it("accounts for an individual engine's off-centre thrust line",()=>{
+  const offset:VehiclePhysics={...vehicle,centerOfMassM:{x:0,y:0,z:0},engines:[
+   {stage:1,thrustKN:40,ispSeconds:300,mountM:{x:1,y:-1,z:0}}
+  ],activationGroups:[1]};
+  const sim=new FlightSimulator(offset);sim.launch();sim.activateNextStage();sim.state.position.x+=1000;
+  sim.step(1/120,{throttle:1,pitch:0,yaw:0});
+  expect(Math.hypot(sim.state.angularVelocity.x,sim.state.angularVelocity.y,sim.state.angularVelocity.z)).toBeGreaterThan(0);
+ });
  it("applies thrust along the saved rotated engine axis",()=>{
   const axis={x:1,y:0,z:0};
   const alignedVehicle={...vehicle,engineThrustDirection:axis,engineMountM:{x:0,y:0,z:0},centerOfMassM:{x:0,y:0,z:0},dragCoefficient:0,liftSlope:0};
