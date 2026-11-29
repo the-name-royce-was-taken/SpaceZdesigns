@@ -81,7 +81,7 @@ export class FlightSimulator {
   // Sum each active engine's force and moment at its own mount. Averaging all
   // engines first hides stage-dependent thrust-line offsets and asymmetric
   // clusters, which can otherwise create a spurious roll/yaw as throttle rises.
-  const engineForces=active.length?active.map(engine=>({thrust:engine.thrustKN*1000*throttle,axis:unit(engine.thrustDirection??v.engineThrustDirection??{x:0,y:1,z:0}),mount:engine.mountM??v.engineMountM??{x:0,y:-.55,z:0}})):[{thrust:thrust,axis:unit(v.engineThrustDirection??{x:0,y:1,z:0}),mount:v.engineMountM??{x:0,y:-.55,z:0}}];
+  const engineForces=active.length?active.map(engine=>({thrust:engine.thrustKN*1000*throttle*(s.fuelTonnes>0?1:0),axis:unit(engine.thrustDirection??v.engineThrustDirection??{x:0,y:1,z:0}),mount:engine.mountM??v.engineMountM??{x:0,y:-.55,z:0}})):[{thrust:thrust,axis:unit(v.engineThrustDirection??{x:0,y:1,z:0}),mount:v.engineMountM??{x:0,y:-.55,z:0}}];
   let thrustForce:Vector3={x:0,y:0,z:0},engineGimbalTorque:Vector3={x:0,y:0,z:0};
   for(const engine of engineForces){
     const alignCross=cross({x:0,y:1,z:0},engine.axis),alignDot=dot({x:0,y:1,z:0},engine.axis),alignNorm=length(alignCross);
