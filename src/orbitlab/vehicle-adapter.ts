@@ -4,7 +4,6 @@
  * not a wind-tunnel result. SpaceZ builder surfaces are added explicitly below.
  */
 import { atMach, ascentAeroTable, type AeroTable, type AttachedStack } from "./aero-tables";
-import { stackLayout } from "./stack-layout";
 import type { EngineSpec, FairingSpec, StageSpec, VehicleSpec } from "./types";
 import { partActivationGroup } from "../activation";
 import { engineVariants, isFairingKind, partCatalog, partMassTonnes, type BuildPart } from "../vehicle-builder-3d";
@@ -57,7 +56,16 @@ export function buildOrbitlabAeroModel(parts:readonly BuildPart[],craftName="Spa
  const vehicleSpec:VehicleSpec={id:"spacez-"+safeName.toLowerCase(),name:craftName,country:"Custom",manufacturer:"SpaceZdesigns",height,payloadLEO:0,payloadGTO:0,fairing,stages,sites:["spacez-default"],maxQ:50000,maxAccel:60,...(exposedPayload?{exposedPayload}:{})};
  const referenceArea=Math.PI*maxDiameter*maxDiameter/4;
  const attached:AttachedStack={activeIndex:0,stageAttached:stages.map(()=>true),fairingAttached:!!fairing,boosterGroups:[]};
- const layout=stackLayout(vehicleSpec),base=ascentAeroTable(vehicleSpec,attached,referenceArea,index=>layout.base[index]??0);
+ // Aerodynamic table stations are measured from the bottom of each stage.
+ // Use the craft's real builder coordinates, not a synthetic tightly-stacked
+ // layout: the mass model and engine mounts already use these same coordinates.
+ // A mismatch here moves the calculated centre of pressure relative to the CG,
+ // which can turn a passively stable rocket into an unstable one.
+ const stageBases=stageKeys.map(key=>{
+  const assigned=structure.filter(part=>partStage(part,stageKeys,engines)===key);
+  return assigned.length?Math.min(...assigned.map(part=>(part.y??0)-dimensions(part).height/2)):0;
+ });
+ const base=ascentAeroTable(vehicleSpec,attached,referenceArea,index=>stageBases[index]??0);
  const minY=Math.min(...structure.map(part=>(part.y??0)-dimensions(part).height/2));
  const surfaces=structure.filter(part=>surfaceKinds.has(part.kind)).map(part=>{const d=dimensions(part),factor=part.kind==="strake"?.45:part.kind==="control"?.85:1;return{area:d.area*factor,x:(part.y??0)-minY};});
  const surfaceArea=surfaces.reduce((sum,item)=>sum+item.area,0),surfaceMoment=surfaces.reduce((sum,item)=>sum+item.area*item.x,0),extraSlope=2*surfaceArea/referenceArea*.75;
