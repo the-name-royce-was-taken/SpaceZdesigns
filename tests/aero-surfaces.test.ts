@@ -34,7 +34,7 @@ function simulateWithSurfaces(surfaces: NonNullable<VehiclePhysics["aeroSurfaces
     landed:false, crashed:false
   });
   sim.step(1/120,{throttle:0,pitch:0});
-  return sim.state.angularVelocity;
+  return {omega:sim.state.angularVelocity,forward};
 }
 
 describe("individual aerodynamic surface forces", () => {
@@ -48,7 +48,7 @@ describe("individual aerodynamic surface forces", () => {
   });
 
   it("cancels unwanted moments from a mirrored pair", () => {
-    const omega = simulateWithSurfaces([
+    const {omega} = simulateWithSurfaces([
       {positionM:{x:-1,y:0,z:0},normalLocal:{x:0,y:0,z:1},areaM2:.63},
       {positionM:{x:1,y:0,z:0},normalLocal:{x:0,y:0,z:1},areaM2:.63}
     ]);
@@ -58,9 +58,9 @@ describe("individual aerodynamic surface forces", () => {
   });
 
   it("produces an off-centre moment for a single asymmetric fin", () => {
-    const omega = simulateWithSurfaces([
+    const {omega,forward} = simulateWithSurfaces([
       {positionM:{x:-1,y:0,z:0},normalLocal:{x:0,y:0,z:1},areaM2:.63}
     ]);
-    expect(omega.y).toBeGreaterThan(0);
+    expect(omega.x*forward.x+omega.y*forward.y+omega.z*forward.z).toBeGreaterThan(0);
   });
 });
