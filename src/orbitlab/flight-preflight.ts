@@ -8,7 +8,7 @@ import { buildOrbitlabAeroModel } from "./vehicle-adapter";
 import { engineVariants, partCatalog, partMassTonnes, landingLegDeploymentAngle, type BuildPart } from "../vehicle-builder-3d";
 import { tankFuelCapacity } from "../vehicle-assembly";
 import { listActivationGroups, partActivationGroup } from "../activation";
-import { landingImpactCapacityForPart, type LandingSupportPart, type VehiclePhysics, type FlightEngine, type Vector3 } from "../flight-physics";
+import { landingImpactCapacityForPart, type LandingSupportPart, type VehiclePhysics, type FlightEngine, type FlightAeroSurface, type Vector3 } from "../flight-physics";
 
 const G0 = 9.80665;
 const surfaceKinds = new Set(["fin", "wing", "control", "strake"]);
@@ -84,6 +84,30 @@ export function landingLegBounds(part: BuildPart, extended: boolean) {
     min:{x:Math.min(...points.map(point=>point.x)),y:Math.min(...points.map(point=>point.y)),z:Math.min(...points.map(point=>point.z))},
     max:{x:Math.max(...points.map(point=>point.x)),y:Math.max(...points.map(point=>point.y)),z:Math.max(...points.map(point=>point.z))}
   };
+}
+
+/**
+ * Compile builder surfaces into individual force application points.
+ * The thinnest catalog dimension defines the normal; the other dimensions
+ * define planform area. Rotation uses the builder's XYZ Euler convention.
+ */
+export function compileAeroSurfaces(parts: readonly BuildPart[]): FlightAeroSurface[] {
+  return parts.filter(part => surfaceKinds.has(part.kind)).map(part => {
+    const spec = partCatalog.find(item => item.kind === part.kind)!;
+    const dimensions = [spec.size.x, spec.size.y, spec.size.z];
+    const normalAxis = dimensions.indexOf(Math.min(...dimensions));
+    const axes = [0, 1, 2].filter(axis => axis !== normalAxis);
+    const factor = part.kind === "strake" ? .45 : part.kind === "control" ? .85 : 1;
+    const normal: Vector3 = { x: 0, y: 0, z: 0 };
+    if (normalAxis === 0) normal.x = 1;
+    else if (normalAxis === 1) normal.y = 1;
+    else normal.z = 1;
+    return {
+      positionM: { x: part.x ?? 0, y: part.y ?? 0, z: part.z ?? 0 },
+      normalLocal: rotateLegPoint(normal, part),
+      areaM2: dimensions[axes[0]!]! * dimensions[axes[1]!]! * factor
+    };
+  });
 }
 
 function partStage(part: BuildPart): number {
@@ -208,6 +232,7 @@ export function prepareSpaceZFlight(parts: readonly BuildPart[], craftName: stri
     rcsStages: rcs.map(partStage),
     reactionWheelStages: wheels.map(partStage),
     controlSurfaceStages: surfaces.map(partStage),
+    aeroSurfaces: compileAeroSurfaces(parts),
     engines: engineManifest,
     activationGroups: [...new Set([...listActivationGroups(parts), ...engineManifest.map(engine => engine.stage)])].sort((a,b) => a-b)
   };
