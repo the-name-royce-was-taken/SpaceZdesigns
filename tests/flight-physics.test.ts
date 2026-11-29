@@ -118,6 +118,18 @@ describe("fixed-step flight solver",()=>{
   const lateralSpeed=Math.sqrt(Math.max(0,relative.x**2+relative.y**2+relative.z**2-radialSpeed**2));
   expect(lateralSpeed).toBeLessThan(.1);
  });
+ it("ramps attitude torque in after rail clearance and bounds free-flight spin rate",()=>{
+  const launchVehicle:VehiclePhysics={...vehicle,spawnClearanceM:1,launchRailLengthM:2,dryMassTonnes:2,fuelTonnes:.2,thrustKN:100};
+  const sim=new FlightSimulator(launchVehicle);sim.launch();
+  for(let i=0;i<500&&sim.state.altitude<=3;i++)sim.step(1/120,{throttle:1,pitch:1});
+  expect(sim.state.altitude).toBeGreaterThan(3);
+  const initialRate=Math.hypot(sim.state.angularVelocity.x,sim.state.angularVelocity.y,sim.state.angularVelocity.z);
+  expect(initialRate).toBeLessThanOrEqual(1.5);
+  for(let i=0;i<1200;i++)sim.step(1/120,{throttle:1,pitch:1});
+  const rate=Math.hypot(sim.state.angularVelocity.x,sim.state.angularVelocity.y,sim.state.angularVelocity.z);
+  expect(rate).toBeLessThanOrEqual(1.5+1e-9);
+  expect(rate).toBeGreaterThan(.1);
+ });
  it("keeps launch-rail position and velocity locked to the rotating pad radial",()=>{
   const launchVehicle:VehiclePhysics={...vehicle,spawnClearanceM:1,launchRailLengthM:20,dryMassTonnes:10,fuelTonnes:2,thrustKN:1000};
   const sim=new FlightSimulator(launchVehicle);sim.launch();
