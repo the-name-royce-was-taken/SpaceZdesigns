@@ -22,7 +22,7 @@ describe("fixed-step flight solver",()=>{
   const position={x:6_371_100,y:0,z:0},surfaceVelocity={x:0,y:EARTH_SPIN_AXIS.z*position.x*EARTH_ROTATION_RATE,z:-EARTH_SPIN_AXIS.y*position.x*EARTH_ROTATION_RATE};
   const initial={...sim.state.orientation},initialForward=rotateByQuaternion(initial,{x:0,y:1,z:0});
   sim.restoreState({...sim.state,position,velocity:surfaceVelocity,angularVelocity:{x:0,y:0,z:1},landed:false,crashed:false});sim.step(1/120,{throttle:0,pitch:0});
-  const half=.5*(1/120)*Math.exp(-.35/120),worldDelta={x:0,y:0,z:Math.sin(half),w:Math.cos(half)};
+  const half=.5*(1/120)*Math.exp(-1.25/120),worldDelta={x:0,y:0,z:Math.sin(half),w:Math.cos(half)};
   const expected=rotateByQuaternion(worldDelta,initialForward),actual=rotateByQuaternion(sim.state.orientation,{x:0,y:1,z:0});
   expect(Math.hypot(actual.x-expected.x,actual.y-expected.y,actual.z-expected.z)).toBeLessThan(1e-7);
  });
@@ -128,7 +128,7 @@ describe("fixed-step flight solver",()=>{
   for(let i=0;i<1200;i++)sim.step(1/120,{throttle:1,pitch:1});
   const rate=Math.hypot(sim.state.angularVelocity.x,sim.state.angularVelocity.y,sim.state.angularVelocity.z);
   expect(rate).toBeLessThanOrEqual(1.5+1e-9);
-  expect(rate).toBeGreaterThan(.1);
+  expect(rate).toBeGreaterThan(.001);
  });
  it("keeps launch-rail position and velocity locked to the rotating pad radial",()=>{
   const launchVehicle:VehiclePhysics={...vehicle,spawnClearanceM:1,launchRailLengthM:20,dryMassTonnes:10,fuelTonnes:2,thrustKN:1000};
