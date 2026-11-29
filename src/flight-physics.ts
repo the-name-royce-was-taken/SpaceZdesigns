@@ -9,40 +9,25 @@ export interface FlightState {
  x:number; altitude:number; vx:number; vy:number; angle:number; angularVelocityScalar:number;
  fuelTonnes:number; rcsFuelTonnes:number; elapsed:number; crashed:boolean; landed:boolean; impactSpeedMps?:number; maxQ:number; currentStage:number;
 }
-export interface FlightEngine { stage:number; thrustKN:number; ispSeconds:number; mountM?:Vector3; thrustDirection?:Vector3; }
+export interface FlightEngine { stage:number; thrustKN:number; ispSeconds:number; }
 export interface FlightAeroSurface { positionM:Vector3; normalLocal:Vector3; areaM2:number; }
 export interface LandingSupportPart { kind:string; min:Vector3; max:Vector3; }
-export interface VehiclePhysics { epochSeconds?:number; spawnClearanceM?:number; launchRailLengthM?:number; landingContactKind?:string; landingGearCount?:number; landingImpactCapacityJ?:number; landingSupportParts?:LandingSupportPart[]; centerOfMassM?:Vector3; engineMountM?:Vector3; engineThrustDirection?:Vector3; aeroDatumY?:number; dryMassTonnes:number; fuelTonnes:number; thrustKN:number; ispSeconds:number; referenceArea:number; aeroTable?:AeroTable; dragCoefficient:number; liftSlope:number; inertia:number; reactionWheelTorque?:number; rcsTorque?:number; rcsThrustKN?:number; rcsFuelTonnes?:number; controlSurfaceAuthority?:number; rcsStages?:number[]; reactionWheelStages?:number[]; controlSurfaceStages?:number[]; aeroSurfaces?:FlightAeroSurface[]; engines?:FlightEngine[]; activationGroups?:number[]; }
-const G0=9.80665,EARTH_MU=3.986004418e14,EARTH_RADIUS=6_371_000,SEA_LEVEL_DENSITY=1.225,SCALE_HEIGHT=8500,FIXED_DT=1/120,MAX_SUBSTEPS=24,RCS_ISP=220;
-/** Approximate energy absorbed before the supporting part or gear assembly fails. */
 export const landingImpactCapacityForPart=(kind:string):number=>({
- "landing-leg":400_000,wheel:60_000,"rover-wheel":35_000,"heat-shield":100_000,
- capsule:15_000,engine:8_000,tank:3_000,separator:5_000,"side-decoupler":3_000,
- "structural-beam":20_000,"structural-angle":8_000,"structural-hub":12_000,
- "nose-cone":2_500,fairing:1_500,"conical-fairing":1_500,"interstage-fairing":2_000,"clam-shell-fairing":1_500,
- fin:2_000,wing:3_000,control:1_500,airbrake:1_000,strake:2_000,dock:5_000,battery:2_000,"remote-control":5_000,"reaction-wheel":3_000,rcs:2_000,strut:4_000
+  "landing-leg":400_000,wheel:60_000,"rover-wheel":35_000,"heat-shield":100_000,
+  capsule:15_000,engine:8_000,tank:3_000,separator:5_000,"side-decoupler":3_000,
+  "structural-beam":20_000,"structural-angle":8_000,"structural-hub":12_000,
+  "nose-cone":2_500,fairing:1_500,"conical-fairing":1_500,"interstage-fairing":2_000,"clam-shell-fairing":1_500,
+  fin:2_000,wing:3_000,control:1_500,airbrake:1_000,strake:2_000,dock:5_000,battery:2_000,"remote-control":5_000,"reaction-wheel":3_000,rcs:2_000,strut:4_000
 } as Record<string,number>)[kind]??1_500;
-/** Energy capacity divided by the current vehicle mass gives a physical touchdown-speed limit. */
-export const landingImpactLimitMps=(vehicle:VehiclePhysics,currentMassTonnes=vehicle.dryMassTonnes+vehicle.fuelTonnes+(vehicle.rcsFuelTonnes??0),capacityOverrideJ?:number):number=>{
- const capacity=Math.max(0,capacityOverrideJ??vehicle.landingImpactCapacityJ??landingImpactCapacityForPart(vehicle.landingContactKind??"tank"));
- const massKg=Math.max(1,currentMassTonnes*1000);
- // Preserve a forgiving low-speed landing envelope; energy capacity still governs harder impacts.
- return Math.max(1.25,Math.min(15,Math.sqrt(2*capacity/massKg)));
-};
-/** Finds the lowest real part bounds along the current ground normal and sums only parts at that contact plane. */
-export const landingSupportContact=(vehicle:VehiclePhysics,orientation:Quaternion,groundNormal:Vector3):{lowestProjectionM:number;capacityJ:number}=>{
- const parts=vehicle.landingSupportParts??[];
- if(!parts.length)return{lowestProjectionM:-(vehicle.spawnClearanceM??.5),capacityJ:vehicle.landingImpactCapacityJ??landingImpactCapacityForPart(vehicle.landingContactKind??"tank")};
- const projected=parts.map(part=>{let lowest=Infinity;for(const x of [part.min.x,part.max.x])for(const y of [part.min.y,part.max.y])for(const z of [part.min.z,part.max.z])lowest=Math.min(lowest,dot(rotate(orientation,{x,y,z}),groundNormal));return{kind:part.kind,lowest};});
- const lowestProjectionM=Math.min(...projected.map(part=>part.lowest));
- const capacityJ=projected.filter(part=>part.lowest<=lowestProjectionM+.035).reduce((sum,part)=>sum+landingImpactCapacityForPart(part.kind),0);
- return{lowestProjectionM,capacityJ:capacityJ||vehicle.landingImpactCapacityJ||landingImpactCapacityForPart(vehicle.landingContactKind??"tank")};
-};
+export interface VehiclePhysics { epochSeconds?:number; landingContactKind?:string; landingGearCount?:number; landingImpactCapacityJ?:number; landingSupportParts?:LandingSupportPart[]; aeroSurfaces?:FlightAeroSurface[]; spawnClearanceM?:number; launchRailLengthM?:number; centerOfMassM?:Vector3; engineMountM?:Vector3; engineThrustDirection?:Vector3; aeroDatumY?:number; dryMassTonnes:number; fuelTonnes:number; thrustKN:number; ispSeconds:number; referenceArea:number; aeroTable?:AeroTable; dragCoefficient:number; liftSlope:number; inertia:number; reactionWheelTorque?:number; rcsTorque?:number; rcsThrustKN?:number; rcsFuelTonnes?:number; controlSurfaceAuthority?:number; rcsStages?:number[]; reactionWheelStages?:number[]; controlSurfaceStages?:number[]; engines?:FlightEngine[]; activationGroups?:number[]; }
+const G0=9.80665,EARTH_MU=3.986004418e14,EARTH_RADIUS=6_371_000,SEA_LEVEL_DENSITY=1.225,SCALE_HEIGHT=8500,FIXED_DT=1/120,MAX_SUBSTEPS=24,RCS_ISP=220;
 export const EARTH_ROTATION_RATE=7.2921159e-5;
 export const EARTH_OBLIQUITY=23.43928*Math.PI/180;
 export const EARTH_SPIN_AXIS:Vector3={x:0,y:Math.cos(EARTH_OBLIQUITY),z:Math.sin(EARTH_OBLIQUITY)};
 export const earthRotationAt=(elapsedSeconds:number):Quaternion=>{const half=EARTH_ROTATION_RATE*elapsedSeconds/2,sine=Math.sin(half);return{x:EARTH_SPIN_AXIS.x*sine,y:EARTH_SPIN_AXIS.y*sine,z:EARTH_SPIN_AXIS.z*sine,w:Math.cos(half)};};
 export const EARTH_LAUNCH_ORIENTATION:Quaternion={x:-0.38801515,y:-0.38801515,z:-0.59113809,w:0.59113809};
+/** Converts radial attitude error and body pitch rate into a bounded engine-gimbal command. */
+export const stabilityAssistCommand=(angle:number,angularVelocityScalar:number,trim=0):number=>Math.max(-1,Math.min(1,angle*.9-angularVelocityScalar*.6+trim));
 const cross=(a:Vector3,b:Vector3):Vector3=>({x:a.y*b.z-a.z*b.y,y:a.z*b.x-a.x*b.z,z:a.x*b.y-a.y*b.x});
 const add=(a:Vector3,b:Vector3):Vector3=>({x:a.x+b.x,y:a.y+b.y,z:a.z+b.z});
 const sub=(a:Vector3,b:Vector3):Vector3=>({x:a.x-b.x,y:a.y-b.y,z:a.z-b.z});
@@ -78,46 +63,15 @@ export class FlightSimulator {
   const forward=unit(rotate(s.orientation,{x:0,y:1,z:0})),flightDirection=speed>1?unit(airVelocity):forward,cosAoA=Math.max(-1,Math.min(1,dot(forward,flightDirection))),aoa=Math.acos(cosAoA);
   const throttle=Math.max(0,Math.min(1,input.throttle)),active=v.engines?.filter(e=>e.stage>0&&e.stage<=s.currentStage)??[],hasManifest=Array.isArray(v.engines),thrustKN=hasManifest?active.reduce((sum,e)=>sum+e.thrustKN,0):v.thrustKN,mdot=hasManifest?active.reduce((sum,e)=>sum+e.thrustKN*1000/(e.ispSeconds*G0),0):v.thrustKN*1000/(v.ispSeconds*G0);
   const thrust=s.fuelTonnes>0?thrustKN*1000*throttle:0;s.fuelTonnes-=Math.min(s.fuelTonnes,mdot*throttle*dt/1000);
-  const gimbalAngle=6*Math.PI/180,gimbalPitch=Math.max(-1,Math.min(1,input.pitch))*gimbalAngle,gimbalYaw=Math.max(-1,Math.min(1,input.yaw??0))*gimbalAngle,gimbalDirection=unit({x:Math.sin(gimbalYaw)*Math.cos(gimbalPitch),y:Math.cos(gimbalYaw)*Math.cos(gimbalPitch),z:-Math.sin(gimbalPitch)}),cg=v.centerOfMassM??{x:0,y:0,z:0};
-  // Sum each active engine's force and moment at its own mount. Averaging all
-  // engines first hides stage-dependent thrust-line offsets and asymmetric
-  // clusters, which can otherwise create a spurious roll/yaw as throttle rises.
-  const engineForces=active.length?active.map(engine=>({thrust:engine.thrustKN*1000*throttle*(s.fuelTonnes>0?1:0),axis:unit(engine.thrustDirection??v.engineThrustDirection??{x:0,y:1,z:0}),mount:engine.mountM??v.engineMountM??{x:0,y:-.55,z:0}})):[{thrust:thrust,axis:unit(v.engineThrustDirection??{x:0,y:1,z:0}),mount:v.engineMountM??{x:0,y:-.55,z:0}}];
-  let thrustForce:Vector3={x:0,y:0,z:0},engineGimbalTorque:Vector3={x:0,y:0,z:0};
-  for(const engine of engineForces){
-    const alignCross=cross({x:0,y:1,z:0},engine.axis),alignDot=dot({x:0,y:1,z:0},engine.axis),alignNorm=length(alignCross);
-    const aligned=alignNorm<1e-10?(alignDot>=0?gimbalDirection:{x:gimbalDirection.x,y:-gimbalDirection.y,z:-gimbalDirection.z}):rotate(normalizeQ({x:alignCross.x,y:alignCross.y,z:alignCross.z,w:1+alignDot}),gimbalDirection);
-    const localDirection=unit(aligned),worldDirection=rotate(s.orientation,localDirection),force=scale(worldDirection,engine.thrust);
-    thrustForce=add(thrustForce,force);
-    const lever=rotate(s.orientation,sub(engine.mount,cg));
-    engineGimbalTorque=add(engineGimbalTorque,cross(lever,force));
-  }
+  const gimbalAngle=6*Math.PI/180,gimbalPitch=Math.max(-1,Math.min(1,input.pitch))*gimbalAngle,gimbalYaw=Math.max(-1,Math.min(1,input.yaw??0))*gimbalAngle,localThrustDirection=unit({x:Math.sin(gimbalYaw)*Math.cos(gimbalPitch),y:Math.cos(gimbalYaw)*Math.cos(gimbalPitch),z:-Math.sin(gimbalPitch)}),thrustForce=scale(rotate(s.orientation,localThrustDirection),thrust),cg=v.centerOfMassM??{x:0,y:0,z:0},engineMount=v.engineMountM??{x:0,y:-.55,z:0},engineLever=sub(engineMount,cg),engineGimbalTorque=rotate(s.orientation,cross(engineLever,scale(localThrustDirection,thrust)));
   const temperature=altitude<11000?288.15-.0065*Math.max(0,altitude):216.65,soundSpeed=Math.sqrt(1.4*287.05287*Math.max(150,temperature)),mach=speed/Math.max(1,soundSpeed),baseFirst=dot(forward,flightDirection)<0,dragCurve=v.aeroTable?(baseFirst?v.aeroTable.baseAxial:v.aeroTable.axial):undefined,dragCoefficient=dragCurve?atMach(v.aeroTable!,dragCurve,mach):v.dragCoefficient,liftSlope=v.aeroTable?(baseFirst?v.aeroTable.baseNormalSlope:atMach(v.aeroTable,v.aeroTable.normalSlope,mach)):v.liftSlope;
   const sideDrag=v.aeroTable?v.aeroTable.planformArea*v.aeroTable.crossflowEta*1.2*Math.sin(aoa)**2:0,dragMagnitude=q*(v.referenceArea*dragCoefficient+sideDrag),drag= speed>1?scale(flightDirection,-dragMagnitude):{x:0,y:0,z:0};
   const liftAxis=sub(forward,scale(flightDirection,dot(forward,flightDirection))),liftDirection=length(liftAxis)>1e-8?unit(liftAxis):{x:0,y:0,z:0},liftMagnitude=q*v.referenceArea*liftSlope*Math.min(.7,aoa);
   const aero=add(drag,scale(liftDirection,liftMagnitude));
-  // Keep each builder surface's aerodynamic force at its actual mount. Averaging
-  // surfaces into one centre of pressure loses the moments from asymmetric builds.
-  let surfaceAeroForce:Vector3={x:0,y:0,z:0},surfaceAeroMoment:Vector3={x:0,y:0,z:0};
-  if(speed>1){
-   for(const surface of v.aeroSurfaces??[]){
-    if(!(surface.areaM2>0))continue;
-    const normal=unit(rotate(s.orientation,surface.normalLocal));
-    const incidence=Math.max(-1,Math.min(1,dot(normal,flightDirection)));
-    const transverse=sub(normal,scale(flightDirection,incidence)),transverseLength=length(transverse);
-    const surfaceLiftDirection=transverseLength>1e-9?scale(transverse,Math.sign(incidence)/transverseLength):{x:0,y:0,z:0};
-    const surfaceLift=q*surface.areaM2*2*Math.abs(incidence)*Math.sqrt(Math.max(0,1-incidence*incidence));
-    const surfaceDrag=q*surface.areaM2*1.28*incidence*incidence;
-    const force=add(scale(surfaceLiftDirection,surfaceLift),scale(flightDirection,-surfaceDrag));
-    surfaceAeroForce=add(surfaceAeroForce,force);
-    const lever=rotate(s.orientation,sub(surface.positionM,cg));
-    surfaceAeroMoment=add(surfaceAeroMoment,cross(lever,force));
-   }
-  }
   const stages=(list:number[]|undefined,total:number)=>list?list.filter(n=>n>0&&n<=s.currentStage).length:total;
   const rcsTotal=v.rcsStages?.length??((v.rcsThrustKN??0)>0?1:0),rcsActive=stages(v.rcsStages,rcsTotal),rcsScale=rcsTotal?rcsActive/rcsTotal:0,rx=Math.max(-1,Math.min(1,input.translateX??0)),ry=Math.max(-1,Math.min(1,input.translateY??0)),rz=Math.max(-1,Math.min(1,input.translateZ??0)),rcsEnabled=(v.rcsThrustKN??0)>0&&s.rcsFuelTonnes>0&&rcsActive>0;
   const rcsLocal={x:rx,y:ry,z:rz},rcsDirection=length(rcsLocal)>0?unit(rotate(s.orientation,rcsLocal)):{x:0,y:0,z:0},rcsForce=rcsEnabled?scale(rcsDirection,(v.rcsThrustKN??0)*1000*rcsScale):{x:0,y:0,z:0};
-  const mass=Math.max(1,(v.dryMassTonnes+s.fuelTonnes+s.rcsFuelTonnes)*1000),acceleration=add(gravity,scale(add(add(add(thrustForce,rcsForce),aero),surfaceAeroForce),1/mass));
+  const mass=Math.max(1,(v.dryMassTonnes+s.fuelTonnes+s.rcsFuelTonnes)*1000),acceleration=add(gravity,scale(add(add(thrustForce,rcsForce),aero),1/mass));
   const radial=unit(s.position),radialAcceleration=dot(acceleration,radial);
   if(onLaunchRail){
    // Integrate launch-rail motion in the pad's rotating radial frame. Rebuilding
@@ -137,13 +91,12 @@ export class FlightSimulator {
   const pitch=Math.max(-1,Math.min(1,input.pitch)),yaw=Math.max(-1,Math.min(1,input.yaw??0)),roll=Math.max(-1,Math.min(1,input.roll??0));
   const wheelCount=v.reactionWheelStages?.length??((v.reactionWheelTorque??0)>0?1:0),wheelScale=wheelCount?stages(v.reactionWheelStages,wheelCount)/wheelCount:0,surfaceCount=v.controlSurfaceStages?.length??((v.controlSurfaceAuthority??0)>0?1:0),surfaceScale=surfaceCount?stages(v.controlSurfaceStages,surfaceCount)/surfaceCount:0;
   const rcsUse=rcsEnabled?Math.min(1,Math.hypot(rx,ry,rz)+Math.hypot(pitch,yaw,roll)*.35):0,rcsTorque=(v.rcsTorque??0)*rcsScale,torque=(v.reactionWheelTorque??0)*wheelScale,airTorque=(v.controlSurfaceAuthority??0)*surfaceScale*q*.00002;
-  // CP stations are absolute craft-local coordinates; do not apply the datum twice.
-  const cpStation=v.aeroTable?atMach(v.aeroTable,v.aeroTable.cpX,mach):0,aeroLever=rotate(s.orientation,{x:0,y:cpStation-cg.y,z:0}),aeroLiftForce=scale(liftDirection,liftMagnitude),aeroMoment=cross(aeroLever,aeroLiftForce);
-  const localTorque={x:pitch*(torque+rcsTorque+airTorque),y:roll*(torque+rcsTorque+airTorque),z:yaw*(torque+rcsTorque+airTorque)},worldTorque=add(add(add(rotate(s.orientation,localTorque),engineGimbalTorque),aeroMoment),surfaceAeroMoment),inertia=Math.max(.01,v.inertia*mass);
+  const cpStation=v.aeroTable?atMach(v.aeroTable,v.aeroTable.cpX,mach):0,aeroLever=rotate(s.orientation,{x:0,y:cpStation+(v.aeroDatumY??0)-cg.y,z:0}),aeroLiftForce=scale(liftDirection,liftMagnitude),aeroMoment=cross(aeroLever,aeroLiftForce);
+  const localTorque={x:pitch*(torque+rcsTorque+airTorque),y:roll*(torque+rcsTorque+airTorque),z:yaw*(torque+rcsTorque+airTorque)},worldTorque=add(add(rotate(s.orientation,localTorque),engineGimbalTorque),aeroMoment),inertia=Math.max(.01,v.inertia*mass);
   if(onLaunchRail){s.angularVelocity={x:0,y:0,z:0};s.orientation=normalizeQ(qmul(earthRotationAt(s.elapsed+dt),EARTH_LAUNCH_ORIENTATION));}
   else{s.angularVelocity=add(s.angularVelocity,scale(worldTorque,dt/inertia));s.angularVelocity=scale(s.angularVelocity,Math.exp(-.35*dt));s.orientation=integrateOrientation(s.orientation,s.angularVelocity,dt);}
   if(rcsUse>0){const force=(v.rcsThrustKN??0)*1000*rcsScale,used=Math.min(s.rcsFuelTonnes,force/(RCS_ISP*G0)*rcsUse*dt/1000);s.rcsFuelTonnes-=used;}
   s.elapsed+=dt;this.syncTelemetry();
-  const radialAtContact=unit(s.position),support=landingSupportContact(v,s.orientation,radialAtContact),contactRadius=EARTH_RADIUS-support.lowestProjectionM;if(!onLaunchRail&&length(s.position)<=contactRadius){const radial=radialAtContact,surfaceVelocity=scale(cross(EARTH_SPIN_AXIS,s.position),EARTH_ROTATION_RATE),relativeVelocity=sub(s.velocity,surfaceVelocity),normalSpeed=dot(relativeVelocity,radial),impactLimit=landingImpactLimitMps(v,mass/1000,support.capacityJ);if(normalSpeed< -impactLimit){s.crashed=true;s.impactSpeedMps=Math.abs(normalSpeed);}else{s.landed=true;s.impactSpeedMps=0;}s.position=scale(radial,contactRadius);s.velocity=sub(s.velocity,scale(radial,normalSpeed));this.syncTelemetry();}
+  const contactRadius=EARTH_RADIUS+(v.spawnClearanceM??.5);if(!onLaunchRail&&length(s.position)<=contactRadius){const radial=unit(s.position),surfaceVelocity=scale(cross(EARTH_SPIN_AXIS,s.position),EARTH_ROTATION_RATE),relativeVelocity=sub(s.velocity,surfaceVelocity),normalSpeed=dot(relativeVelocity,radial),tangent=sub(relativeVelocity,scale(radial,normalSpeed));if(normalSpeed< -18||length(tangent)>24||aoa>.9){s.crashed=true;s.impactSpeedMps=length(relativeVelocity);}else{s.landed=true;s.impactSpeedMps=0;}s.position=scale(radial,contactRadius);s.velocity=sub(s.velocity,scale(radial,normalSpeed));this.syncTelemetry();}
  }
 }

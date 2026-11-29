@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EARTH_ROTATION_RATE, EARTH_SPIN_AXIS, earthRotationAt, landingImpactCapacityForPart, landingImpactLimitMps, landingSupportContact, FlightSimulator, type VehiclePhysics } from "../src/flight-physics";
+import { EARTH_ROTATION_RATE, EARTH_SPIN_AXIS, earthRotationAt, stabilityAssistCommand, FlightSimulator, type VehiclePhysics } from "../src/flight-physics";
 const vehicle:VehiclePhysics={dryMassTonnes:2,fuelTonnes:.2,thrustKN:40,ispSeconds:300,referenceArea:.8,dragCoefficient:.5,liftSlope:2,inertia:1};
 const rotateByQuaternion=(q:{x:number;y:number;z:number;w:number},v:{x:number;y:number;z:number})=>{
  const p={x:q.y*v.z-q.z*v.y,y:q.z*v.x-q.x*v.z,z:q.x*v.y-q.y*v.x};
@@ -58,38 +58,6 @@ describe("fixed-step flight solver",()=>{
   const yawTorque=sim.state.angularVelocity.x*localZ.x+sim.state.angularVelocity.y*localZ.y+sim.state.angularVelocity.z*localZ.z;
   expect(pitchTorque).toBeGreaterThan(0);
   expect(yawTorque).toBeGreaterThan(0);
- });
-
- it("cancels thrust torque for a symmetric active engine cluster",()=>{
-  const cluster:VehiclePhysics={...vehicle,centerOfMassM:{x:0,y:0,z:0},engines:[
-   {stage:1,thrustKN:40,ispSeconds:300,mountM:{x:-1,y:-1,z:0}},
-   {stage:1,thrustKN:40,ispSeconds:300,mountM:{x:1,y:-1,z:0}}
-  ],activationGroups:[1]};
-  const sim=new FlightSimulator(cluster);sim.launch();sim.activateNextStage();sim.state.position.x+=1000;
-  sim.step(1/120,{throttle:1,pitch:0,yaw:0});
-  const localZ=rotateByQuaternion(sim.state.orientation,{x:0,y:0,z:1});
-  const spin=sim.state.angularVelocity.x*localZ.x+sim.state.angularVelocity.y*localZ.y+sim.state.angularVelocity.z*localZ.z;
-  expect(Math.abs(spin)).toBeLessThan(1e-10);
- });
- it("accounts for an individual engine's off-centre thrust line",()=>{
-  const offset:VehiclePhysics={...vehicle,centerOfMassM:{x:0,y:0,z:0},engines:[
-   {stage:1,thrustKN:40,ispSeconds:300,mountM:{x:1,y:-1,z:0}}
-  ],activationGroups:[1]};
-  const sim=new FlightSimulator(offset);sim.launch();sim.activateNextStage();sim.state.position.x+=1000;
-  sim.step(1/120,{throttle:1,pitch:0,yaw:0});
-  expect(Math.hypot(sim.state.angularVelocity.x,sim.state.angularVelocity.y,sim.state.angularVelocity.z)).toBeGreaterThan(0);
- });
- it("applies thrust along the saved rotated engine axis",()=>{
-  const axis={x:1,y:0,z:0};
-  const alignedVehicle={...vehicle,engineThrustDirection:axis,engineMountM:{x:0,y:0,z:0},centerOfMassM:{x:0,y:0,z:0},dragCoefficient:0,liftSlope:0};
-  const powered=new FlightSimulator(alignedVehicle),coasting=new FlightSimulator(alignedVehicle);
-  powered.launch();coasting.launch();powered.state.position.x+=1000;coasting.state.position.x+=1000;
-  powered.step(1/120,{throttle:1,pitch:0});coasting.step(1/120,{throttle:0,pitch:0});
-  const delta={x:powered.state.velocity.x-coasting.state.velocity.x,y:powered.state.velocity.y-coasting.state.velocity.y,z:powered.state.velocity.z-coasting.state.velocity.z};
-  const expected=rotateByQuaternion(powered.state.orientation,axis);
-  expect(delta.x/Math.hypot(delta.x,delta.y,delta.z)).toBeCloseTo(expected.x,5);
-  expect(delta.y/Math.hypot(delta.x,delta.y,delta.z)).toBeCloseTo(expected.y,5);
-  expect(delta.z/Math.hypot(delta.x,delta.y,delta.z)).toBeCloseTo(expected.z,5);
  });
  it("produces powered ascent and consumes propellant",()=>{
   const sim=new FlightSimulator(vehicle);sim.launch();
@@ -150,14 +118,6 @@ describe("fixed-step flight solver",()=>{
   const lateralSpeed=Math.sqrt(Math.max(0,relative.x**2+relative.y**2+relative.z**2-radialSpeed**2));
   expect(lateralSpeed).toBeLessThan(.1);
  });
- it("lifts a starter-class vehicle after its default engine stage is activated",()=>{
-  const starter:VehiclePhysics={dryMassTonnes:2.7,fuelTonnes:.12,thrustKN:34,ispSeconds:285,referenceArea:.8,dragCoefficient:.5,liftSlope:2,inertia:1,spawnClearanceM:1,launchRailLengthM:20,engines:[{stage:1,thrustKN:34,ispSeconds:285}],activationGroups:[1]};
-  const sim=new FlightSimulator(starter);sim.launch();
-  expect(sim.activateNextStage()).toBe(true);
-  for(let i=0;i<1200&&sim.state.altitude<21&&!sim.state.crashed;i++)sim.step(1/120,{throttle:1,pitch:0});
-  expect(sim.state.altitude).toBeGreaterThan(21);
-  expect(sim.state.crashed).toBe(false);
- });
  it("keeps launch-rail position and velocity locked to the rotating pad radial",()=>{
   const launchVehicle:VehiclePhysics={...vehicle,spawnClearanceM:1,launchRailLengthM:20,dryMassTonnes:10,fuelTonnes:2,thrustKN:1000};
   const sim=new FlightSimulator(launchVehicle);sim.launch();
@@ -178,56 +138,13 @@ describe("fixed-step flight solver",()=>{
   expect(sim.state.altitude).toBeGreaterThan(21);
   expect(lateralSpeed).toBeLessThan(1e-8);
  });
- it("uses per-part impact energy and the actual supporting assembly",()=>{
-  const mass=10;
-  const bare:VehiclePhysics={...vehicle,dryMassTonnes:mass,fuelTonnes:0,landingContactKind:"engine",landingImpactCapacityJ:landingImpactCapacityForPart("engine")};
-  const tank:VehiclePhysics={...bare,landingContactKind:"tank",landingImpactCapacityJ:landingImpactCapacityForPart("tank")};
-  const legs:VehiclePhysics={...bare,landingContactKind:"landing-leg",landingImpactCapacityJ:landingImpactCapacityForPart("landing-leg")};
-  const multiLegs:VehiclePhysics={...legs,landingImpactCapacityJ:3*landingImpactCapacityForPart("landing-leg")};
-  const heavy:VehiclePhysics={...multiLegs,dryMassTonnes:30};
-  expect(landingImpactLimitMps(legs)).toBeGreaterThan(landingImpactLimitMps(tank));
-  expect(landingImpactLimitMps(multiLegs)).toBeGreaterThan(landingImpactLimitMps(legs));
-  expect(landingImpactLimitMps(heavy)).toBeLessThan(landingImpactLimitMps(multiLegs));
-  expect(landingImpactLimitMps({...bare,landingImpactCapacityJ:landingImpactCapacityForPart("tank")})).toBeLessThan(landingImpactLimitMps(bare));
- });
- it("selects the part actually touching the ground after the vehicle rotates",()=>{
-  const craft:VehiclePhysics={...vehicle,landingSupportParts:[
-   {kind:"engine",min:{x:-.3,y:-.8,z:-.3},max:{x:.3,y:-.3,z:.3}},
-   {kind:"landing-leg",min:{x:-.7,y:-.95,z:-.7},max:{x:.7,y:.2,z:.7}}
-  ]};
-  const upright=landingSupportContact(craft,{x:0,y:0,z:0,w:1},{x:0,y:1,z:0});
-  expect(upright.capacityJ).toBe(landingImpactCapacityForPart("landing-leg"));
-  const sideways={x:0,y:0,z:Math.sin(Math.PI/4),w:Math.cos(Math.PI/4)};
-  const tilted=landingSupportContact(craft,sideways,{x:0,y:1,z:0});
-  expect(tilted.lowestProjectionM).not.toBeCloseTo(upright.lowestProjectionM,2);
- });
- it("does not crash a supported landing for sideways speed or attitude alone",()=>{
-  const sim=new FlightSimulator({...vehicle,dryMassTonnes:1,landingContactKind:"landing-leg",landingGearCount:3,spawnClearanceM:.5,launchRailLengthM:0});sim.launch();
-  const position={x:6_371_000+2.5,y:0,z:0},surfaceVelocity={x:0,y:EARTH_SPIN_AXIS.z*position.x*EARTH_ROTATION_RATE,z:-EARTH_SPIN_AXIS.y*position.x*EARTH_ROTATION_RATE};
-  sim.restoreState({...sim.state,position,velocity:{x:-1,y:surfaceVelocity.y+35,z:surfaceVelocity.z},orientation:{x:0,y:0,z:Math.sin(.8/2),w:Math.cos(.8/2)},landed:false,crashed:false});
+ it("records impact speed and crashes on a high-speed ground collision",()=>{
+  const sim=new FlightSimulator({...vehicle,spawnClearanceM:.5,launchRailLengthM:20});sim.launch();
+  const position={x:6_371_000+25.5,y:0,z:0},surfaceVelocity={x:0,y:EARTH_SPIN_AXIS.z*position.x*EARTH_ROTATION_RATE,z:-EARTH_SPIN_AXIS.y*position.x*EARTH_ROTATION_RATE};
+  sim.restoreState({...sim.state,position,velocity:{x:-50,y:surfaceVelocity.y,z:surfaceVelocity.z},landed:false,crashed:false});
   for(let i=0;i<240&&!sim.state.crashed&&!sim.state.landed;i++)sim.step(1/120,{throttle:0,pitch:0});
-  expect(sim.state.crashed).toBe(false);
-  expect(sim.state.landed).toBe(true);
- });
-
- it("allows a gentle 0.8 m/s touchdown even when the weakest support is a tank",()=>{
-  const limit=landingImpactLimitMps({...vehicle,dryMassTonnes:10,fuelTonnes:0,landingContactKind:"tank",landingImpactCapacityJ:landingImpactCapacityForPart("tank")});
-  expect(limit).toBeGreaterThanOrEqual(1.25);
-  expect(.8).toBeLessThan(limit);
- });
- it("lands without exploding on a gentle contact with a resilient part",()=>{
-  const sim=new FlightSimulator({...vehicle,dryMassTonnes:10,fuelTonnes:0,landingContactKind:"engine",landingImpactCapacityJ:8_000,spawnClearanceM:0,launchRailLengthM:0});sim.launch();
-  const position={x:6_371_000+.005,y:0,z:0},surfaceVelocity={x:0,y:EARTH_SPIN_AXIS.z*position.x*EARTH_ROTATION_RATE,z:-EARTH_SPIN_AXIS.y*position.x*EARTH_ROTATION_RATE};
-  sim.restoreState({...sim.state,position,velocity:{x:-.1,y:surfaceVelocity.y,z:surfaceVelocity.z},landed:false,crashed:false});
-  for(let i=0;i<120&&!sim.state.crashed&&!sim.state.landed;i++)sim.step(1/120,{throttle:0,pitch:0});
-  expect(sim.state.crashed).toBe(false);expect(sim.state.landed).toBe(true);
- });
- it("destroys a vehicle when vertical touchdown energy exceeds its supporting part capacity",()=>{
-  const sim=new FlightSimulator({...vehicle,dryMassTonnes:10,fuelTonnes:0,landingContactKind:"engine",landingImpactCapacityJ:8_000,spawnClearanceM:0,launchRailLengthM:0});sim.launch();
-  const position={x:6_371_000+.5,y:0,z:0},surfaceVelocity={x:0,y:EARTH_SPIN_AXIS.z*position.x*EARTH_ROTATION_RATE,z:-EARTH_SPIN_AXIS.y*position.x*EARTH_ROTATION_RATE};
-  sim.restoreState({...sim.state,position,velocity:{x:-2,y:surfaceVelocity.y,z:surfaceVelocity.z},landed:false,crashed:false});
-  for(let i=0;i<120&&!sim.state.crashed&&!sim.state.landed;i++)sim.step(1/120,{throttle:0,pitch:0});
-  expect(sim.state.crashed).toBe(true);expect(sim.state.impactSpeedMps).toBeGreaterThan(landingImpactLimitMps(sim.vehicle,10));
+  expect(sim.state.crashed).toBe(true);
+  expect(sim.state.impactSpeedMps).toBeGreaterThan(18);
  });
  it("resets state and accumulator for a fresh launch",()=>{
   const sim=new FlightSimulator(vehicle);sim.launch();sim.step(.05,{throttle:1,pitch:0});sim.reset();
@@ -245,22 +162,11 @@ describe("fixed-step flight solver",()=>{
   expect(sim.activateNextStage()).toBe(false);
  });
 
-
- it("uses absolute aerodynamic CP stations without applying the datum twice",()=>{
-  const aeroTable={mach:[0,10],axial:[0,0],baseAxial:[0,0],normalSlope:[2,2],cpX:[10,10],baseNormalSlope:2,baseCpX:10,planformArea:1,planformX:10,crossflowEta:0};
-  const craft=(aeroDatumY:number):VehiclePhysics=>({...vehicle,dryMassTonnes:2,fuelTonnes:0,thrustKN:0,referenceArea:1,dragCoefficient:0,liftSlope:2,inertia:1,centerOfMassM:{x:0,y:0,z:0},aeroDatumY,aeroTable});
-  const withDatum=new FlightSimulator(craft(-20)),withoutDatum=new FlightSimulator(craft(0));
-  for(const sim of [withDatum,withoutDatum]){
-   sim.launch();
-   const position={x:6_371_000+1000,y:0,z:0};
-   const atmosphere={x:0,y:EARTH_SPIN_AXIS.z*position.x*EARTH_ROTATION_RATE,z:-EARTH_SPIN_AXIS.y*position.x*EARTH_ROTATION_RATE};
-   const forward=rotateByQuaternion(sim.state.orientation,{x:0,y:1,z:0});
-   const side=rotateByQuaternion(sim.state.orientation,{x:0,y:0,z:1});
-   const relative={x:(forward.x*Math.cos(.35)+side.x*Math.sin(.35))*100,y:(forward.y*Math.cos(.35)+side.y*Math.sin(.35))*100,z:(forward.z*Math.cos(.35)+side.z*Math.sin(.35))*100};
-   sim.restoreState({...sim.state,position,velocity:{x:atmosphere.x+relative.x,y:atmosphere.y+relative.y,z:atmosphere.z+relative.z},landed:false,crashed:false});
-   sim.step(1/120,{throttle:0,pitch:0});
-  }
-  expect(Math.hypot(withDatum.state.angularVelocity.x-withoutDatum.state.angularVelocity.x,withDatum.state.angularVelocity.y-withoutDatum.state.angularVelocity.y,withDatum.state.angularVelocity.z-withoutDatum.state.angularVelocity.z)).toBeLessThan(1e-12);
-  expect(Math.hypot(withDatum.state.angularVelocity.x,withDatum.state.angularVelocity.y,withDatum.state.angularVelocity.z)).toBeGreaterThan(0);
+ it("commands the engine gimbal toward the radial attitude error instead of reinforcing it",()=>{
+  expect(stabilityAssistCommand(-.1,0)).toBeLessThan(0);
+  expect(stabilityAssistCommand(.1,0)).toBeGreaterThan(0);
+  expect(stabilityAssistCommand(0,1)).toBeLessThan(0);
+  expect(stabilityAssistCommand(0,-1)).toBeGreaterThan(0);
  });
+
 });
