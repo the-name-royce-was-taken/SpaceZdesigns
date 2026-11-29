@@ -16,11 +16,11 @@ describe("Orbitlab per-build vehicle and aerodynamic adapter",()=>{
   expect(model.table.axial.length).toBeGreaterThan(5);
   expect(model.table.axial[2]).toBeGreaterThan(model.table.axial[0]);
  });
- it("adds the actual built wing and fin planform to normal-force authority",()=>{
+ it("reports builder surface area separately from the body's averaged aero table",()=>{
   const plain=buildOrbitlabAeroModel(starter);
   const winged=buildOrbitlabAeroModel([...starter,{kind:"wing",x:0,y:.4,z:0},{kind:"fin",x:.5,y:.2,z:0},{kind:"fin",x:-.5,y:.2,z:0}]);
   expect(winged.surfaceArea).toBeGreaterThan(plain.surfaceArea);
-  expect(winged.table.normalSlope[0]).toBeGreaterThan(plain.table.normalSlope[0]);
+  expect(winged.table.normalSlope[0]).toBe(plain.table.normalSlope[0]);
   expect(winged.table.planformArea).toBeGreaterThan(plain.table.planformArea);
  });
  it("represents an uncovered nose cone as Orbitlab's exposed payload geometry",()=>{

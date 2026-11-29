@@ -69,11 +69,16 @@ export function buildOrbitlabAeroModel(parts:readonly BuildPart[],craftName="Spa
  // Both the body table and builder surfaces use absolute craft-local Y
  // stations. Mixing surface offsets from minY with absolute body stations
  // biases the combined centre of pressure toward the bottom of the vehicle.
- const surfaces=structure.filter(part=>surfaceKinds.has(part.kind)).map(part=>{const d=dimensions(part),factor=part.kind==="strake"?.45:part.kind==="control"?.85:1;return{area:d.area*factor,x:part.y??0};});
- const surfaceArea=surfaces.reduce((sum,item)=>sum+item.area,0),surfaceMoment=surfaces.reduce((sum,item)=>sum+item.area*item.x,0),extraSlope=2*surfaceArea/referenceArea*.75;
- const normalSlope=base.normalSlope.map(value=>value+extraSlope);
- const cpX=base.cpX.map((value,index)=>{const old=base.normalSlope[index]??0,total=old+extraSlope;return total>0?(value*old+(surfaceArea>0?surfaceMoment/surfaceArea:0)*extraSlope)/total:value;});
+ // Builder surfaces are calculated individually by FlightSimulator, not
+ // collapsed into the body's centre-of-pressure table.
+ const surfaces=structure.filter(part=>surfaceKinds.has(part.kind)).map(part=>{
+  const spec=partCatalog.find(item=>item.kind===part.kind)!;
+  const dims=[spec.size.x,spec.size.y,spec.size.z].sort((x,y)=>x-y);
+  const factor=part.kind==="strake"?.45:part.kind==="control"?.85:1;
+  return dims[1]!*dims[2]!*factor;
+ });
+ const surfaceArea=surfaces.reduce((sum,area)=>sum+area,0);
  const airbrakeArea=structure.filter(part=>part.kind==="airbrake"&&part.retracted===false).reduce((sum,part)=>sum+dimensions(part).area,0),airbrakeCd=airbrakeArea/referenceArea*.85;
- const table:AeroTable={...base,axial:base.axial.map(value=>value+airbrakeCd),normalSlope,cpX,planformArea:base.planformArea+surfaceArea,planformX:surfaceArea>0?(base.planformX*base.planformArea+surfaceMoment)/(base.planformArea+surfaceArea):base.planformX};
+ const table:AeroTable={...base,axial:base.axial.map(value=>value+airbrakeCd)};
  return{vehicleSpec,table,referenceArea,dragCoefficient:atMach(table,table.axial,0),liftSlope:atMach(table,table.normalSlope,0),surfaceArea};
 }
