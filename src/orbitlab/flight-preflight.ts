@@ -171,7 +171,11 @@ export function prepareSpaceZFlight(parts: readonly BuildPart[], craftName: stri
   const spawnClearanceM = Math.max(.08, -minY + .08);
   const engineManifest: FlightEngine[] = engines.map(part => {
     const variant = engineVariants.find(item => item.id === (part.engineType ?? "liquid")) ?? engineVariants[0]!;
-    return { stage: partStage(part), thrustKN: variant.thrustKN, ispSeconds: variant.ispSeconds };
+    return {
+      stage: partStage(part), thrustKN: variant.thrustKN, ispSeconds: variant.ispSeconds,
+      mountM: { x: part.x ?? 0, y: part.y ?? 0, z: part.z ?? 0 },
+      thrustDirection: rotateLegPoint({ x: 0, y: 1, z: 0 }, part)
+    };
   });
   const stageNumbers = [...new Set(engineManifest.map(engine => engine.stage))].sort((a,b) => a-b);
   const totalThrust = engineManifest.reduce((sum, engine) => sum + engine.thrustKN, 0);
