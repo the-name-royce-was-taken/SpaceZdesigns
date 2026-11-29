@@ -246,4 +246,21 @@ describe("fixed-step flight solver",()=>{
  });
 
 
+ it("uses absolute aerodynamic CP stations without applying the datum twice",()=>{
+  const aeroTable={mach:[0,10],axial:[0,0],baseAxial:[0,0],normalSlope:[2,2],cpX:[10,10],baseNormalSlope:2,baseCpX:10,planformArea:1,planformX:10,crossflowEta:0};
+  const craft=(aeroDatumY:number):VehiclePhysics=>({...vehicle,dryMassTonnes:2,fuelTonnes:0,thrustKN:0,referenceArea:1,dragCoefficient:0,liftSlope:2,inertia:1,centerOfMassM:{x:0,y:0,z:0},aeroDatumY,aeroTable});
+  const withDatum=new FlightSimulator(craft(-20)),withoutDatum=new FlightSimulator(craft(0));
+  for(const sim of [withDatum,withoutDatum]){
+   sim.launch();
+   const position={x:6_371_000+1000,y:0,z:0};
+   const atmosphere={x:0,y:EARTH_SPIN_AXIS.z*position.x*EARTH_ROTATION_RATE,z:-EARTH_SPIN_AXIS.y*position.x*EARTH_ROTATION_RATE};
+   const forward=rotateByQuaternion(sim.state.orientation,{x:0,y:1,z:0});
+   const side=rotateByQuaternion(sim.state.orientation,{x:0,y:0,z:1});
+   const relative={x:(forward.x*Math.cos(.35)+side.x*Math.sin(.35))*100,y:(forward.y*Math.cos(.35)+side.y*Math.sin(.35))*100,z:(forward.z*Math.cos(.35)+side.z*Math.sin(.35))*100};
+   sim.restoreState({...sim.state,position,velocity:{x:atmosphere.x+relative.x,y:atmosphere.y+relative.y,z:atmosphere.z+relative.z},landed:false,crashed:false});
+   sim.step(1/120,{throttle:0,pitch:0});
+  }
+  expect(Math.hypot(withDatum.state.angularVelocity.x-withoutDatum.state.angularVelocity.x,withDatum.state.angularVelocity.y-withoutDatum.state.angularVelocity.y,withDatum.state.angularVelocity.z-withoutDatum.state.angularVelocity.z)).toBeLessThan(1e-12);
+  expect(Math.hypot(withDatum.state.angularVelocity.x,withDatum.state.angularVelocity.y,withDatum.state.angularVelocity.z)).toBeGreaterThan(0);
+ });
 });
