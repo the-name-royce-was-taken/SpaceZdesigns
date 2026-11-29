@@ -34,6 +34,7 @@ const sub=(a:Vector3,b:Vector3):Vector3=>({x:a.x-b.x,y:a.y-b.y,z:a.z-b.z});
 const scale=(a:Vector3,k:number):Vector3=>({x:a.x*k,y:a.y*k,z:a.z*k});
 const dot=(a:Vector3,b:Vector3)=>a.x*b.x+a.y*b.y+a.z*b.z;
 const length=(a:Vector3)=>Math.hypot(a.x,a.y,a.z);
+const limitMagnitude=(a:Vector3,max:number):Vector3=>{const magnitude=length(a);return magnitude>max?scale(a,max/magnitude):a;};
 const unit=(a:Vector3):Vector3=>scale(a,1/Math.max(1e-12,length(a)));
 const qmul=(a:Quaternion,b:Quaternion):Quaternion=>({x:a.w*b.x+a.x*b.w+a.y*b.z-a.z*b.y,y:a.w*b.y-a.x*b.z+a.y*b.w+a.z*b.x,z:a.w*b.z+a.x*b.y-a.y*b.x+a.z*b.w,w:a.w*b.w-a.x*b.x-a.y*b.y-a.z*b.z});
 const rotate=(q:Quaternion,v:Vector3):Vector3=>{const p=qmul(qmul(q,{x:v.x,y:v.y,z:v.z,w:0}),{x:-q.x,y:-q.y,z:-q.z,w:q.w});return{x:p.x,y:p.y,z:p.z};};
@@ -41,11 +42,11 @@ const normalizeQ=(q:Quaternion):Quaternion=>{const n=Math.hypot(q.x,q.y,q.z,q.w)
 const integrateOrientation=(q:Quaternion,omega:Vector3,dt:number):Quaternion=>{const angle=length(omega)*dt;if(angle<1e-12)return q;const axis=unit(omega),half=angle/2,dq={x:axis.x*Math.sin(half),y:axis.y*Math.sin(half),z:axis.z*Math.sin(half),w:Math.cos(half)};return normalizeQ(qmul(dq,q));};
 const gravityEarth=(p:Vector3):Vector3=>{const r=Math.max(length(p),EARTH_RADIUS),factor=-EARTH_MU/(r*r*r);return scale(p,factor);};
 export class FlightSimulator {
- readonly state:FlightState; private accumulator=0; private hasClearedPad=false;
+ readonly state:FlightState; private accumulator=0; private hasClearedPad=false; private launchReleaseElapsed:number|null=null;
  constructor(readonly vehicle:VehiclePhysics){this.state={position:{x:EARTH_RADIUS+(vehicle.spawnClearanceM??.5),y:0,z:0},velocity:scale(cross(EARTH_SPIN_AXIS,{x:EARTH_RADIUS,y:0,z:0}),EARTH_ROTATION_RATE),orientation:{...EARTH_LAUNCH_ORIENTATION},angularVelocity:{x:0,y:0,z:0},x:0,altitude:0,vx:0,vy:0,angle:0,angularVelocityScalar:0,fuelTonnes:vehicle.fuelTonnes,rcsFuelTonnes:vehicle.rcsFuelTonnes??0,elapsed:0,crashed:false,landed:true,impactSpeedMps:0,maxQ:0,currentStage:0};}
- launch(){this.state.landed=false;this.state.crashed=false;this.state.impactSpeedMps=0;this.state.elapsed=0;this.state.maxQ=0;this.state.currentStage=0;this.hasClearedPad=false;}
+ launch(){this.state.landed=false;this.state.crashed=false;this.state.impactSpeedMps=0;this.state.elapsed=0;this.state.maxQ=0;this.state.currentStage=0;this.hasClearedPad=false;this.launchReleaseElapsed=null;}
  restoreState(state:FlightState){Object.assign(this.state,state);this.hasClearedPad=length(this.state.position)>EARTH_RADIUS+(this.vehicle.spawnClearanceM??.5)+(this.vehicle.launchRailLengthM??20);this.accumulator=0;this.syncTelemetry();}
- reset(){Object.assign(this.state,{position:{x:EARTH_RADIUS+(this.vehicle.spawnClearanceM??.5),y:0,z:0},velocity:scale(cross(EARTH_SPIN_AXIS,{x:EARTH_RADIUS,y:0,z:0}),EARTH_ROTATION_RATE),orientation:{...EARTH_LAUNCH_ORIENTATION},angularVelocity:{x:0,y:0,z:0},x:0,altitude:0,vx:0,vy:0,angle:0,angularVelocityScalar:0,fuelTonnes:this.vehicle.fuelTonnes,rcsFuelTonnes:this.vehicle.rcsFuelTonnes??0,elapsed:0,crashed:false,landed:true,impactSpeedMps:0,maxQ:0,currentStage:0});this.accumulator=0;this.hasClearedPad=false;}
+ reset(){Object.assign(this.state,{position:{x:EARTH_RADIUS+(this.vehicle.spawnClearanceM??.5),y:0,z:0},velocity:scale(cross(EARTH_SPIN_AXIS,{x:EARTH_RADIUS,y:0,z:0}),EARTH_ROTATION_RATE),orientation:{...EARTH_LAUNCH_ORIENTATION},angularVelocity:{x:0,y:0,z:0},x:0,altitude:0,vx:0,vy:0,angle:0,angularVelocityScalar:0,fuelTonnes:this.vehicle.fuelTonnes,rcsFuelTonnes:this.vehicle.rcsFuelTonnes??0,elapsed:0,crashed:false,landed:true,impactSpeedMps:0,maxQ:0,currentStage:0});this.accumulator=0;this.hasClearedPad=false;this.launchReleaseElapsed=null;}
  activateNextStage(){const stages=this.vehicle.activationGroups??(this.vehicle.engines??[]).map(e=>e.stage),next=stages.filter(n=>n>this.state.currentStage).sort((a,b)=>a-b)[0];if(next===undefined)return false;this.state.currentStage=next;return true;}
  activateStage(stage:number){if(!Number.isInteger(stage)||stage<=this.state.currentStage)return false;const stages=this.vehicle.activationGroups??(this.vehicle.engines??[]).map(e=>e.stage),next=stages.filter(n=>n>this.state.currentStage).sort((a,b)=>a-b)[0];if(next!==stage)return false;this.state.currentStage=stage;return true;}
  applyImpulse(dx:number,dy:number,dz=0){if(this.state.landed||this.state.crashed||![dx,dy,dz].every(Number.isFinite))return;this.state.velocity=add(this.state.velocity,{x:dx,y:dy,z:dz});this.syncTelemetry();}
@@ -86,7 +87,7 @@ export class FlightSimulator {
    s.position=scale(nextDirection,EARTH_RADIUS+nextAltitude);
    const nextAtmosphereVelocity=scale(cross(EARTH_SPIN_AXIS,s.position),EARTH_ROTATION_RATE);
    s.velocity=add(nextAtmosphereVelocity,heldOnPad?{x:0,y:0,z:0}:scale(nextDirection,nextRadialSpeed));
-   if(nextAltitude-padAltitude>=railLength)this.hasClearedPad=true;
+   if(nextAltitude-padAltitude>=railLength){this.hasClearedPad=true;this.launchReleaseElapsed=s.elapsed+dt;}
   }else{s.velocity=add(s.velocity,scale(acceleration,dt));s.position=add(s.position,scale(s.velocity,dt));}
   const pitch=Math.max(-1,Math.min(1,input.pitch)),yaw=Math.max(-1,Math.min(1,input.yaw??0)),roll=Math.max(-1,Math.min(1,input.roll??0));
   const wheelCount=v.reactionWheelStages?.length??((v.reactionWheelTorque??0)>0?1:0),wheelScale=wheelCount?stages(v.reactionWheelStages,wheelCount)/wheelCount:0,surfaceCount=v.controlSurfaceStages?.length??((v.controlSurfaceAuthority??0)>0?1:0),surfaceScale=surfaceCount?stages(v.controlSurfaceStages,surfaceCount)/surfaceCount:0;
@@ -94,7 +95,7 @@ export class FlightSimulator {
   const cpStation=v.aeroTable?atMach(v.aeroTable,v.aeroTable.cpX,mach):0,aeroLever=rotate(s.orientation,{x:0,y:cpStation+(v.aeroDatumY??0)-cg.y,z:0}),aeroLiftForce=scale(liftDirection,liftMagnitude),aeroMoment=cross(aeroLever,aeroLiftForce);
   const localTorque={x:pitch*(torque+rcsTorque+airTorque),y:roll*(torque+rcsTorque+airTorque),z:yaw*(torque+rcsTorque+airTorque)},worldTorque=add(add(rotate(s.orientation,localTorque),engineGimbalTorque),aeroMoment),inertia=Math.max(.01,v.inertia*mass);
   if(onLaunchRail){s.angularVelocity={x:0,y:0,z:0};s.orientation=normalizeQ(qmul(earthRotationAt(s.elapsed+dt),EARTH_LAUNCH_ORIENTATION));}
-  else{s.angularVelocity=add(s.angularVelocity,scale(worldTorque,dt/inertia));s.angularVelocity=scale(s.angularVelocity,Math.exp(-.35*dt));s.orientation=integrateOrientation(s.orientation,s.angularVelocity,dt);}
+  else{const releaseBlend=this.launchReleaseElapsed===null?1:Math.max(0,Math.min(1,(s.elapsed-this.launchReleaseElapsed+.5*dt)/.6));s.angularVelocity=add(s.angularVelocity,scale(worldTorque,dt*releaseBlend/inertia));s.angularVelocity=scale(s.angularVelocity,Math.exp(-1.25*dt));s.angularVelocity=limitMagnitude(s.angularVelocity,1.5);s.orientation=integrateOrientation(s.orientation,s.angularVelocity,dt);}
   if(rcsUse>0){const force=(v.rcsThrustKN??0)*1000*rcsScale,used=Math.min(s.rcsFuelTonnes,force/(RCS_ISP*G0)*rcsUse*dt/1000);s.rcsFuelTonnes-=used;}
   s.elapsed+=dt;this.syncTelemetry();
   const contactRadius=EARTH_RADIUS+(v.spawnClearanceM??.5);if(!onLaunchRail&&length(s.position)<=contactRadius){const radial=unit(s.position),surfaceVelocity=scale(cross(EARTH_SPIN_AXIS,s.position),EARTH_ROTATION_RATE),relativeVelocity=sub(s.velocity,surfaceVelocity),normalSpeed=dot(relativeVelocity,radial),tangent=sub(relativeVelocity,scale(radial,normalSpeed));if(normalSpeed< -18||length(tangent)>24||aoa>.9){s.crashed=true;s.impactSpeedMps=length(relativeVelocity);}else{s.landed=true;s.impactSpeedMps=0;}s.position=scale(radial,contactRadius);s.velocity=sub(s.velocity,scale(radial,normalSpeed));this.syncTelemetry();}
