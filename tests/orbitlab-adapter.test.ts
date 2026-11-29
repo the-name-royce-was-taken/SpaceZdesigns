@@ -21,7 +21,7 @@ describe("Orbitlab per-build vehicle and aerodynamic adapter",()=>{
   const winged=buildOrbitlabAeroModel([...starter,{kind:"wing",x:0,y:.4,z:0},{kind:"fin",x:.5,y:.2,z:0},{kind:"fin",x:-.5,y:.2,z:0}]);
   expect(winged.surfaceArea).toBeGreaterThan(plain.surfaceArea);
   expect(winged.table.normalSlope[0]).toBe(plain.table.normalSlope[0]);
-  expect(winged.table.planformArea).toBe(plain.table.planformArea);
+  expect(winged.table.planformArea).toBeGreaterThan(plain.table.planformArea);
  });
  it("represents an uncovered nose cone as Orbitlab's exposed payload geometry",()=>{
   const model=buildOrbitlabAeroModel([...starter,{kind:"nose-cone",y:2.7}]);
