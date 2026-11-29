@@ -10,7 +10,16 @@ export interface FlightState {
  fuelTonnes:number; rcsFuelTonnes:number; elapsed:number; crashed:boolean; landed:boolean; impactSpeedMps?:number; maxQ:number; currentStage:number;
 }
 export interface FlightEngine { stage:number; thrustKN:number; ispSeconds:number; }
-export interface VehiclePhysics { epochSeconds?:number; spawnClearanceM?:number; launchRailLengthM?:number; centerOfMassM?:Vector3; engineMountM?:Vector3; aeroDatumY?:number; dryMassTonnes:number; fuelTonnes:number; thrustKN:number; ispSeconds:number; referenceArea:number; aeroTable?:AeroTable; dragCoefficient:number; liftSlope:number; inertia:number; reactionWheelTorque?:number; rcsTorque?:number; rcsThrustKN?:number; rcsFuelTonnes?:number; controlSurfaceAuthority?:number; rcsStages?:number[]; reactionWheelStages?:number[]; controlSurfaceStages?:number[]; engines?:FlightEngine[]; activationGroups?:number[]; }
+export interface FlightAeroSurface { positionM:Vector3; normalLocal:Vector3; areaM2:number; }
+export interface LandingSupportPart { kind:string; min:Vector3; max:Vector3; }
+export const landingImpactCapacityForPart=(kind:string):number=>({
+  "landing-leg":400_000,wheel:60_000,"rover-wheel":35_000,"heat-shield":100_000,
+  capsule:15_000,engine:8_000,tank:3_000,separator:5_000,"side-decoupler":3_000,
+  "structural-beam":20_000,"structural-angle":8_000,"structural-hub":12_000,
+  "nose-cone":2_500,fairing:1_500,"conical-fairing":1_500,"interstage-fairing":2_000,"clam-shell-fairing":1_500,
+  fin:2_000,wing:3_000,control:1_500,airbrake:1_000,strake:2_000,dock:5_000,battery:2_000,"remote-control":5_000,"reaction-wheel":3_000,rcs:2_000,strut:4_000
+} as Record<string,number>)[kind]??1_500;
+export interface VehiclePhysics { epochSeconds?:number; landingContactKind?:string; landingGearCount?:number; landingImpactCapacityJ?:number; landingSupportParts?:LandingSupportPart[]; aeroSurfaces?:FlightAeroSurface[]; spawnClearanceM?:number; launchRailLengthM?:number; centerOfMassM?:Vector3; engineMountM?:Vector3; aeroDatumY?:number; dryMassTonnes:number; fuelTonnes:number; thrustKN:number; ispSeconds:number; referenceArea:number; aeroTable?:AeroTable; dragCoefficient:number; liftSlope:number; inertia:number; reactionWheelTorque?:number; rcsTorque?:number; rcsThrustKN?:number; rcsFuelTonnes?:number; controlSurfaceAuthority?:number; rcsStages?:number[]; reactionWheelStages?:number[]; controlSurfaceStages?:number[]; engines?:FlightEngine[]; activationGroups?:number[]; }
 const G0=9.80665,EARTH_MU=3.986004418e14,EARTH_RADIUS=6_371_000,SEA_LEVEL_DENSITY=1.225,SCALE_HEIGHT=8500,FIXED_DT=1/120,MAX_SUBSTEPS=24,RCS_ISP=220;
 export const EARTH_ROTATION_RATE=7.2921159e-5;
 export const EARTH_OBLIQUITY=23.43928*Math.PI/180;
