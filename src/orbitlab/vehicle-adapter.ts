@@ -66,8 +66,10 @@ export function buildOrbitlabAeroModel(parts:readonly BuildPart[],craftName="Spa
   return assigned.length?Math.min(...assigned.map(part=>(part.y??0)-dimensions(part).height/2)):0;
  });
  const base=ascentAeroTable(vehicleSpec,attached,referenceArea,index=>stageBases[index]??0);
- const minY=Math.min(...structure.map(part=>(part.y??0)-dimensions(part).height/2));
- const surfaces=structure.filter(part=>surfaceKinds.has(part.kind)).map(part=>{const d=dimensions(part),factor=part.kind==="strake"?.45:part.kind==="control"?.85:1;return{area:d.area*factor,x:(part.y??0)-minY};});
+ // Both the body table and builder surfaces use absolute craft-local Y
+ // stations. Mixing surface offsets from minY with absolute body stations
+ // biases the combined centre of pressure toward the bottom of the vehicle.
+ const surfaces=structure.filter(part=>surfaceKinds.has(part.kind)).map(part=>{const d=dimensions(part),factor=part.kind==="strake"?.45:part.kind==="control"?.85:1;return{area:d.area*factor,x:part.y??0};});
  const surfaceArea=surfaces.reduce((sum,item)=>sum+item.area,0),surfaceMoment=surfaces.reduce((sum,item)=>sum+item.area*item.x,0),extraSlope=2*surfaceArea/referenceArea*.75;
  const normalSlope=base.normalSlope.map(value=>value+extraSlope);
  const cpX=base.cpX.map((value,index)=>{const old=base.normalSlope[index]??0,total=old+extraSlope;return total>0?(value*old+(surfaceArea>0?surfaceMoment/surfaceArea:0)*extraSlope)/total:value;});
