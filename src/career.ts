@@ -7,7 +7,7 @@ export interface CareerAchievement {
   reward: number;
 }
 
-export const CAREER_STARTING_CREDITS = 750_000;
+export const CAREER_STARTING_CREDITS = 300_000;
 
 export const CAREER_ACHIEVEMENTS: CareerAchievement[] = [
   { id: "first-launch", name: "First Flight", description: "Achieve your first liftoff.", reward: 5_000 },
@@ -69,4 +69,9 @@ export function getUnclaimedCareerAchievementRewards(completed: readonly string[
   const completedIds = new Set(completed);
   const claimedIds = new Set(claimed);
   return CAREER_ACHIEVEMENTS.filter(item => completedIds.has(item.id) && !claimedIds.has(item.id));
+}
+
+/** True only when a finite, non-negative purchase can be covered by the available balance. */
+export function canAffordCareerPurchase(balance: number, cost: number): boolean {
+  return Number.isFinite(balance) && Number.isFinite(cost) && balance >= 0 && cost >= 0 && balance >= cost;
 }
