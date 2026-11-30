@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EARTH_ROTATION_RATE, EARTH_SPIN_AXIS, earthRotationAt, aerodynamicCenterOfPressureLever, stabilityAssistCommand, FlightSimulator, type VehiclePhysics } from "../src/flight-physics";
+import { EARTH_ROTATION_RATE, EARTH_SPIN_AXIS, earthRotationAt, aerodynamicCenterOfPressureLever, aerodynamicNormalForceDirection, stabilityAssistCommand, FlightSimulator, type VehiclePhysics } from "../src/flight-physics";
 const vehicle:VehiclePhysics={dryMassTonnes:2,fuelTonnes:.2,thrustKN:40,ispSeconds:300,referenceArea:.8,dragCoefficient:.5,liftSlope:2,inertia:1};
 const rotateByQuaternion=(q:{x:number;y:number;z:number;w:number},v:{x:number;y:number;z:number})=>{
  const p={x:q.y*v.z-q.z*v.y,y:q.z*v.x-q.x*v.z,z:q.x*v.y-q.y*v.x};
@@ -7,6 +7,13 @@ const rotateByQuaternion=(q:{x:number;y:number;z:number;w:number},v:{x:number;y:
  return{x:v.x+2*(q.w*p.x+cross.x),y:v.y+2*(q.w*p.y+cross.y),z:v.z+2*(q.w*p.z+cross.z)};
 };
 describe("fixed-step flight solver",()=>{
+ it("applies aerodynamic normal force opposite the angle of attack so the nose weathercocks into the airflow",()=>{
+  const normal=aerodynamicNormalForceDirection({x:0,y:1,z:0},{x:0,y:1,z:.1});
+  expect(normal.z).toBeGreaterThan(0);
+  // A CP ahead of the CG then produces +X torque, rotating the +Y nose toward +Z airflow.
+  const lever={x:0,y:5,z:0},moment={x:lever.y*normal.z-lever.z*normal.y,y:lever.z*normal.x-lever.x*normal.z,z:lever.x*normal.y-lever.y*normal.x};
+  expect(moment.x).toBeGreaterThan(0);
+ });
  it("measures the aerodynamic CP from the same craft-local datum as the CG",()=>{
   expect(aerodynamicCenterOfPressureLever(12,5)).toEqual({x:0,y:7,z:0});
   // aeroDatumY is intentionally not part of this calculation: CP stations from
