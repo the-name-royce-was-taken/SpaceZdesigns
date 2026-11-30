@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getNewCareerAchievements, getUnclaimedCareerAchievementRewards } from "../src/career";
+import { CAREER_STARTING_CREDITS, canAffordCareerPurchase, getNewCareerAchievements, getUnclaimedCareerAchievementRewards } from "../src/career";
 
 describe("career achievement progression", () => {
   it("awards the launch and altitude milestones once", () => {
@@ -42,5 +42,22 @@ describe("career achievement reward reconciliation", () => {
   });
   it("ignores unknown or incomplete achievement IDs", () => {
     expect(getUnclaimedCareerAchievementRewards(["not-a-real-achievement"], [])).toEqual([]);
+  });
+});
+
+describe("career budget and part affordability", () => {
+  it("starts new career saves with 300,000 credits", () => {
+    expect(CAREER_STARTING_CREDITS).toBe(300_000);
+  });
+  it("allows a part only when the available funds cover its full cost", () => {
+    expect(canAffordCareerPurchase(300_000, 230_000)).toBe(true);
+    expect(canAffordCareerPurchase(230_000, 230_000)).toBe(true);
+    expect(canAffordCareerPurchase(229_999, 230_000)).toBe(false);
+  });
+  it("rejects invalid balances and costs", () => {
+    expect(canAffordCareerPurchase(Number.NaN, 1)).toBe(false);
+    expect(canAffordCareerPurchase(100, Number.POSITIVE_INFINITY)).toBe(false);
+    expect(canAffordCareerPurchase(-1, 1)).toBe(false);
+    expect(canAffordCareerPurchase(100, -1)).toBe(false);
   });
 });
