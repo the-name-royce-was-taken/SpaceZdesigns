@@ -412,13 +412,16 @@ function tracking(rootOverride?:HTMLElement){
  if(mapPitch)mapPitch.oninput=()=>{const flightPitch=document.querySelector<HTMLInputElement>("#pitch");if(flightPitch){flightPitch.value=mapPitch.value;flightPitch.dispatchEvent(new Event("input"));}else currentPitch=Number(mapPitch.value);root.querySelector<HTMLElement>("#map-pitch-value")!.textContent=mapPitch.value+"°";};
  const activeRocket=()=>[...rockets.entries()].find(([,entry])=>"id" in entry.mission&&entry.mission.id===activeFlightId)??[...rockets.entries()].find(([,entry])=>entry.mission.craftName===activeName&&!entry.mission.state.landed&&!entry.mission.state.crashed);const liveRocketEntry=activeRocket();
  const trajectoryLine=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:0xffcf78,transparent:true,opacity:.9}));trajectoryLine.frustumCulled=false;system.add(trajectoryLine);
- let lastTrajectoryUpdate=0,lastMapRender=0;
+ let lastTrajectoryUpdate=0,lastMapRender=0,lastEphemerisUpdate=0;
+ let liveEphemeris=ephemeris,liveBodiesById=new Map(liveEphemeris.map(body=>[body.id,body]));
  const predictRocketPath=()=>{
   if(!sim||simWorldId!==w?.id||sim.state.landed||sim.state.crashed){trajectoryLine.visible=false;return;}
   // Prediction is deliberately sampled less often than the live simulation.
   // A spline makes the orbital arc readable without thousands of physics steps.
-  const predictor=new FlightSimulator(sim.vehicle);predictor.restoreState(structuredClone(sim.state));const points:THREE.Vector3[]=[];
-  const stepSeconds=.25,horizonSeconds=60,controls={throttle:currentThrottle,pitch:Math.max(-1,Math.min(1,currentPitch/30))};
+  const predictor=new FlightSimulator(sim.vehicle,true);predictor.restoreState(structuredClone(sim.state));const points:THREE.Vector3[]=[];
+  // FlightSimulator.step clamps each call to 0.1s; sample at that exact interval
+  // so the curve follows the simulated 3D path without temporal gaps.
+  const stepSeconds=.1,horizonSeconds=30,controls={throttle:currentThrottle,pitch:Math.max(-1,Math.min(1,currentPitch/30))};
   points.push(earthPosition.clone().add(new THREE.Vector3(predictor.state.position.x,predictor.state.position.y,predictor.state.position.z).multiplyScalar(LOCAL_SCALE)));
   for(let t=0;t<horizonSeconds&&!predictor.state.landed&&!predictor.state.crashed;t+=stepSeconds){
    predictor.step(stepSeconds,controls);
@@ -457,15 +460,20 @@ function tracking(rootOverride?:HTMLElement){
  $("#orbit-prediction",root).innerHTML='<span class="panel-kicker">LIVE PREDICTION</span><p>Planetary orbital paths are shown in 3D. The active vehicle prediction updates continuously while in flight.</p>';
  const closeTablet=$("#close-tracking-tablet",root);let alive=true;const escapeClose=(event:KeyboardEvent)=>{if(event.key==="Escape")closeMap();};const closeMap=()=>{alive=false;document.removeEventListener("keydown",escapeClose);root.remove();document.body.classList.remove("tracking-map-open");disposeTrackingScene();};if(closeTablet)closeTablet.onclick=closeMap;if(rootOverride)document.addEventListener("keydown",escapeClose);
  const animate=(now:number)=>{if(!alive)return;
-  const liveEphemeris=ephemerisAt(epochSeconds+(now-trackingStart)/1000);
-  const liveBodiesById=new Map(liveEphemeris.map(body=>[body.id,body]));
-  for(const body of liveEphemeris){const position=positions.get(body.id);if(!position)continue;position.copy(schematicPosition(body,liveEphemeris));const mesh=planetMeshes.get(body.id);if(mesh)mesh.position.copy(position);const marker=bodyMarkers.get(body.id);if(marker)marker.position.copy(position);}
+  // Planet ephemerides change imperceptibly over a frame; update them at 4 Hz
+  // rather than allocating a complete solar-system solution on every animation frame.
+  if(now-lastEphemerisUpdate>=250){
+   liveEphemeris=ephemerisAt(epochSeconds+(now-trackingStart)/1000);
+   liveBodiesById=new Map(liveEphemeris.map(body=>[body.id,body]));
+   for(const body of liveEphemeris){const position=positions.get(body.id);if(!position)continue;position.copy(schematicPosition(body,liveEphemeris));const mesh=planetMeshes.get(body.id);if(mesh)mesh.position.copy(position);const marker=bodyMarkers.get(body.id);if(marker)marker.position.copy(position);}
+   lastEphemerisUpdate=now;
+  }
   if(trackedBodyId){const tracked=planetMeshes.get(trackedBodyId);if(tracked){targetPoint.copy(tracked.position).add(trackedTargetOffset);updateCamera();}}
   for(const [id,marker] of bodyMarkers){const position=positions.get(id),body=liveBodiesById.get(id),label=bodyLabels.get(id);if(position&&body){const visible=planetPixelDiameter(position,body.radiusM*SCALE)<16,size=markerSize(position);marker.position.copy(position);marker.scale.setScalar(size);marker.visible=visible;if(label){label.position.copy(position).add(camera.up.clone().normalize().multiplyScalar(size*1.2));label.scale.set(size*3.6,size*.9,1);label.visible=visible;}}}
   const cameraDirection=camera.getWorldDirection(new THREE.Vector3()),cameraRight=new THREE.Vector3().crossVectors(cameraDirection,camera.up).normalize(),cameraUp=camera.up.clone().normalize();
   for(const {sprite,mission} of rockets.values()){const q=mission.state.orientation;if(q){const forward=new THREE.Vector3(0,1,0).applyQuaternion(new THREE.Quaternion(q.x,q.y,q.z,q.w)).normalize(),screenX=forward.dot(cameraRight),screenY=forward.dot(cameraUp);if(Math.hypot(screenX,screenY)>1e-8)(sprite.material as THREE.SpriteMaterial).rotation=Math.atan2(screenX,screenY);}}
   const liveState=sim&&simWorldId===w?.id?sim.state:(liveRocketEntry&&"id" in liveRocketEntry[1].mission&&liveRocketEntry[1].mission.id===lastTerminalFlightId?lastTerminalFlightState:null);
-  if(liveState&&liveRocketEntry){liveRocketEntry[1].mission.state=structuredClone(liveState);liveRocketEntry[1].sprite.position.copy(rocketPosition(liveState));if(liveState.crashed||liveState.landed){trajectoryLine.visible=false;}else if(sim&&simWorldId===w?.id){const liveThrottle=document.querySelector<HTMLInputElement>("#throttle"),livePitch=document.querySelector<HTMLInputElement>("#pitch");if(mapThrottle&&liveThrottle)mapThrottle.value=liveThrottle.value;if(mapPitch&&livePitch)mapPitch.value=livePitch.value;if(now-lastTrajectoryUpdate>1250){predictRocketPath();lastTrajectoryUpdate=now;}}else trajectoryLine.visible=false;}else trajectoryLine.visible=false;
+  if(liveState&&liveRocketEntry){liveRocketEntry[1].mission.state=structuredClone(liveState);liveRocketEntry[1].sprite.position.copy(rocketPosition(liveState));if(liveState.crashed||liveState.landed){trajectoryLine.visible=false;}else if(sim&&simWorldId===w?.id){const liveThrottle=document.querySelector<HTMLInputElement>("#throttle"),livePitch=document.querySelector<HTMLInputElement>("#pitch");if(mapThrottle&&liveThrottle)mapThrottle.value=liveThrottle.value;if(mapPitch&&livePitch)mapPitch.value=livePitch.value;if(now-lastTrajectoryUpdate>2500){predictRocketPath();lastTrajectoryUpdate=now;}}else trajectoryLine.visible=false;}else trajectoryLine.visible=false;
   for(const {sprite} of rockets.values())sprite.scale.setScalar(markerSize(sprite.position));if(now-lastMapRender>=1000/30){renderer.render(scene,camera);lastMapRender=now;}trackingFrame=requestAnimationFrame(animate);};trackingFrame=requestAnimationFrame(animate);
  root.addEventListener("DOMNodeRemoved",()=>{alive=false;document.removeEventListener("keydown",escapeClose);document.body.classList.remove("tracking-map-open");trackingResizeObserver?.disconnect();disposeTrackingScene();},{once:true});
 }
