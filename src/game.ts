@@ -20,7 +20,7 @@ type LegacySavedFlight={kind:"spacez-flight-save";craftName:string;state:FlightS
 type FlightMission=SavedFlight|LegacySavedFlight;
 interface Host{getWorld:()=>WorldRecord|null;setWorld:(w:WorldRecord)=>Promise<void>;toast:(m:string,k?:"success"|"error")=>void;navigate:(action:string)=>void}
 const starterParts=():BuildPart[]=>[{kind:"capsule",x:0,y:1.885,z:0},{kind:"tank",x:0,y:.96,z:0,topRadius:.44,bottomRadius:.44,height:.96},{kind:"engine",x:0,y:0,z:0}];
-let host:Host,craft:Craft={name:"Pioneer I",parts:starterParts()};
+let host:Host,craft:Craft={name:"Pioneer I",parts:starterParts()},lastTerminalFlightState:FlightState|null=null,lastTerminalFlightId:string|null=null;
 let builder:{dispose:()=>void;replaceParts:(parts:BuildPart[])=>boolean}|null=null,sim:FlightSimulator|null=null,simWorldId:string|null=null,activeFlightId:string|null=null,flightFrame=0,flightRenderer:THREE.WebGLRenderer|null=null,trackingFrame=0,trackingRenderer:THREE.WebGLRenderer|null=null,flightResizeObserver:ResizeObserver|null=null,trackingResizeObserver:ResizeObserver|null=null,flightInputCleanup:(()=>void)|null=null,lastFrame=0,currentThrottle=0,currentPitch=0;
 const $=<T extends HTMLElement>(s:string,r:ParentNode=document)=>{const e=r.querySelector<T>(s);if(!e)throw Error("Missing game element "+s);return e};
 const esc=(s:string)=>s.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]!));
@@ -299,7 +299,7 @@ function launchpad(){
  const beginFlight=()=>{
   if(sim)return true;
   if((!launchParts.some(p=>p.kind==="capsule")&&!launchParts.some(p=>p.kind==="remote-control"))||!launchParts.some(p=>p.kind==="engine")){host.toast("Add a command pod or remote control module, plus an engine, before flight.","error");return false;}
-  debrisReleased=true;activeFlightId=makeFlightId();const activeWorld=world();if(activeWorld){(activeWorld.state as {activeCraftName?:string}).activeCraftName=craft.name;void host.setWorld(activeWorld);}
+  debrisReleased=true;activeFlightId=makeFlightId();lastTerminalFlightState=null;lastTerminalFlightId=null;const activeWorld=world();if(activeWorld){(activeWorld.state as {activeCraftName?:string}).activeCraftName=craft.name;void host.setWorld(activeWorld);}
   sim=new FlightSimulator(vehicle);simWorldId=world()?.id??null;sim.launch();persistFlight(0,0);awardCareerAchievements(sim.state,"launch",root);lastFrame=performance.now();$("#flight-status",root).textContent="FLIGHT ARMED";$("#flight-note",root).textContent="Throttle is manual. Activate an assigned group to enable its engines and systems.";return true;
  };
  const activationParts=group.userData.activationParts as {group:number;kind:BuildPart["kind"];object:THREE.Group;plume?:THREE.Mesh;hinge?:THREE.Group}[];
@@ -364,7 +364,7 @@ function launchpad(){
    updateActivationControls();
    if(s.crashed&&!explosionTriggered){explosionTriggered=true;group.visible=false;const crashMenu=$("#flight-crash-menu",root);crashMenu.hidden=false;crashMenu.style.display="grid";const impactPosition=new THREE.Vector3(s.position.x,s.position.y,s.position.z).applyQuaternion(renderRotation).normalize().multiplyScalar(earthRadius+3e-6).sub(new THREE.Vector3(earthRadius,0,0));spawnImpactExplosion(impactPosition,s.impactSpeedMps??s.vy);}
    $("#flight-status",root).textContent=s.crashed?"VEHICLE LOST":s.landed?"LANDED":"IN FLIGHT";$("#flight-note",root).textContent=s.crashed?"Impact detected. Recover and redesign the vehicle.":s.landed?"Vehicle landed. Recover to reset the launchpad.":q>30000?"MAX-Q REGION: monitor dynamic pressure and throttle.":"Gravity turn and aerodynamic forces are active.";
-   if(s.crashed||s.landed){range.value="0";updateLabels();if(s.crashed){clearFlightSave();host.toast("Vehicle impacted the surface.","error");}else{persistFlight(0,0,"landed");activeFlightId=null;if(s.elapsed>1){awardCareerAchievements(s,"landing",root);host.toast("Vehicle returned to the surface.");}}sim=null;simWorldId=null;}
+   if(s.crashed||s.landed){range.value="0";updateLabels();if(s.crashed){lastTerminalFlightState=structuredClone(s);lastTerminalFlightId=activeFlightId;clearFlightSave();host.toast("Vehicle impacted the surface.","error");}else{persistFlight(0,0,"landed");activeFlightId=null;if(s.elapsed>1){awardCareerAchievements(s,"landing",root);host.toast("Vehicle returned to the surface.");}}sim=null;simWorldId=null;}
    if(sim&&now-lastPersist>2500){persistFlight(Number(range.value)/100,Number(pitch.value));lastPersist=now;}
   }
   renderer.render(scene,camera);flightFrame=requestAnimationFrame(animate);
@@ -409,7 +409,7 @@ function tracking(rootOverride?:HTMLElement){
  const mapThrottle=root.querySelector<HTMLInputElement>("#map-throttle"),mapPitch=root.querySelector<HTMLInputElement>("#map-pitch");
  if(mapThrottle)mapThrottle.oninput=()=>{const flightThrottle=document.querySelector<HTMLInputElement>("#throttle");if(flightThrottle){flightThrottle.value=mapThrottle.value;flightThrottle.dispatchEvent(new Event("input"));}else currentThrottle=Number(mapThrottle.value)/100;root.querySelector<HTMLElement>("#map-throttle-value")!.textContent=mapThrottle.value+"%";};
  if(mapPitch)mapPitch.oninput=()=>{const flightPitch=document.querySelector<HTMLInputElement>("#pitch");if(flightPitch){flightPitch.value=mapPitch.value;flightPitch.dispatchEvent(new Event("input"));}else currentPitch=Number(mapPitch.value);root.querySelector<HTMLElement>("#map-pitch-value")!.textContent=mapPitch.value+"°";};
- const activeRocket=()=>[...rockets.entries()].find(([,entry])=>"id" in entry.mission&&entry.mission.id===activeFlightId)??[...rockets.entries()].find(([,entry])=>entry.mission.craftName===activeName&&!entry.mission.state.landed&&!entry.mission.state.crashed);
+ const activeRocket=()=>[...rockets.entries()].find(([,entry])=>"id" in entry.mission&&entry.mission.id===activeFlightId)??[...rockets.entries()].find(([,entry])=>entry.mission.craftName===activeName&&!entry.mission.state.landed&&!entry.mission.state.crashed);const liveRocketEntry=activeRocket();
  const trajectoryLine=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:0xffcf78,transparent:true,opacity:.9}));trajectoryLine.frustumCulled=false;system.add(trajectoryLine);
  let lastTrajectoryUpdate=0;
  const predictRocketPath=()=>{
@@ -454,12 +454,8 @@ function tracking(rootOverride?:HTMLElement){
   for(const [id,marker] of bodyMarkers){const position=positions.get(id),body=liveEphemeris.find(item=>item.id===id);if(position&&body){marker.scale.setScalar(markerSize(position));marker.visible=planetPixelDiameter(position,body.radiusM*SCALE)<16;}}
   const cameraDirection=camera.getWorldDirection(new THREE.Vector3()),cameraRight=new THREE.Vector3().crossVectors(cameraDirection,camera.up).normalize(),cameraUp=camera.up.clone().normalize();
   for(const {sprite,mission} of rockets.values()){const q=mission.state.orientation;if(q){const forward=new THREE.Vector3(0,1,0).applyQuaternion(new THREE.Quaternion(q.x,q.y,q.z,q.w)).normalize(),screenX=forward.dot(cameraRight),screenY=forward.dot(cameraUp);if(Math.hypot(screenX,screenY)>1e-8)(sprite.material as THREE.SpriteMaterial).rotation=Math.atan2(screenX,screenY);}}
-  if(sim&&simWorldId===w?.id&&!sim.state.landed&&!sim.state.crashed){
-    const state=sim.state,active=activeRocket();
-   const liveThrottle=document.querySelector<HTMLInputElement>("#throttle"),livePitch=document.querySelector<HTMLInputElement>("#pitch");if(mapThrottle&&liveThrottle)mapThrottle.value=liveThrottle.value;if(mapPitch&&livePitch)mapPitch.value=livePitch.value;
-   if(active){active[1].mission.state=structuredClone(state);if("status" in active[1].mission)active[1].mission.status=state.landed?"landed":"in-flight";active[1].sprite.position.copy(rocketPosition(state));}
-   if(now-lastTrajectoryUpdate>1000){predictRocketPath();lastTrajectoryUpdate=now;}
-  }else trajectoryLine.visible=false;
+  const liveState=sim&&simWorldId===w?.id?sim.state:(liveRocketEntry&&"id" in liveRocketEntry[1].mission&&liveRocketEntry[1].mission.id===lastTerminalFlightId?lastTerminalFlightState:null);
+  if(liveState&&liveRocketEntry){liveRocketEntry[1].mission.state=structuredClone(liveState);liveRocketEntry[1].sprite.position.copy(rocketPosition(liveState));if(liveState.crashed||liveState.landed){trajectoryLine.visible=false;}else if(sim&&simWorldId===w?.id){const liveThrottle=document.querySelector<HTMLInputElement>("#throttle"),livePitch=document.querySelector<HTMLInputElement>("#pitch");if(mapThrottle&&liveThrottle)mapThrottle.value=liveThrottle.value;if(mapPitch&&livePitch)mapPitch.value=livePitch.value;if(now-lastTrajectoryUpdate>250){predictRocketPath();lastTrajectoryUpdate=now;}}else trajectoryLine.visible=false;}else trajectoryLine.visible=false;
   for(const {sprite} of rockets.values())sprite.scale.setScalar(markerSize(sprite.position));for(const [id,sprite] of bodyMarkers){const position=positions.get(id);if(position)sprite.scale.setScalar(markerSize(position));}renderer.render(scene,camera);trackingFrame=requestAnimationFrame(animate);};trackingFrame=requestAnimationFrame(animate);
  root.addEventListener("DOMNodeRemoved",()=>{alive=false;document.removeEventListener("keydown",escapeClose);document.body.classList.remove("tracking-map-open");trackingResizeObserver?.disconnect();disposeTrackingScene();},{once:true});
 }
