@@ -13,7 +13,7 @@ function halfExtents(p:BuildPart):[number,number,number]{
  const c=Math.abs(Math.cos(p.ry??0)),s=Math.abs(Math.sin(p.ry??0));
  return[(d[0]*c+d[2]*s)/2,d[1]/2,(d[0]*s+d[2]*c)/2];
 }
-function touching(a:BuildPart,b:BuildPart,tolerance:number):boolean{
+export function partsTouching(a:BuildPart,b:BuildPart,tolerance=.035):boolean{
  if(a.kind==="fuel-line"||b.kind==="fuel-line")return false;
  const ah=halfExtents(a),bh=halfExtents(b),offsetY=(p:BuildPart)=>p.kind==="capsule"?.1525:p.kind==="engine"?-.1:0,ax=a.x??0,ay=(a.y??0)+offsetY(a),az=a.z??0,bx=b.x??0,by=(b.y??0)+offsetY(b),bz=b.z??0;
  return Math.abs(ax-bx)<=ah[0]+bh[0]+tolerance&&Math.abs(ay-by)<=ah[1]+bh[1]+tolerance&&Math.abs(az-bz)<=ah[2]+bh[2]+tolerance;
@@ -23,7 +23,7 @@ export function connectedPartComponents(parts:readonly BuildPart[],tolerance=.03
  const parent=parts.map((_,i)=>i),find=(i:number):number=>parent[i]===i?i:(parent[i]=find(parent[i]!));
  const join=(a:number,b:number)=>{const ra=find(a),rb=find(b);if(ra!==rb)parent[rb]=ra;};
  const byId=new Map(parts.map((p,i)=>[p.id,i] as const));
- for(let i=0;i<parts.length;i++){const p=parts[i]!;const pi=p.parentId?byId.get(p.parentId):undefined;if(pi!==undefined)join(i,pi);for(let j=0;j<i;j++)if(touching(p,parts[j]!,tolerance))join(i,j);}
+ for(let i=0;i<parts.length;i++){const p=parts[i]!;const pi=p.parentId?byId.get(p.parentId):undefined;if(pi!==undefined)join(i,pi);for(let j=0;j<i;j++)if(partsTouching(p,parts[j]!,tolerance))join(i,j);}
  const groups=new Map<number,BuildPart[]>();parts.forEach((p,i)=>{const root=find(i),list=groups.get(root)??[];list.push(p);groups.set(root,list);});
  return [...groups.values()].map(group=>({parts:group,partIds:group.flatMap(p=>p.id?[p.id]:[]),commandable:group.some(p=>p.kind==="capsule"||p.kind==="remote-control")}));
 /** Fuel is shared only inside a physically connected section; stack and side decouplers are hard feed boundaries. */
@@ -39,7 +39,7 @@ export function fuelSupplyGroups(parts:readonly BuildPart[]):FuelSupplyGroup[]{
   const {part}=eligible[i]!;
   const parentIndex=part.parentId?byId.get(part.parentId):undefined;
   if(parentIndex!==undefined)join(i,parentIndex);
-  for(let j=0;j<i;j++)if(touching(part,eligible[j]!.part,.035))join(i,j);
+  for(let j=0;j<i;j++)if(partsTouching(part,eligible[j]!.part,.035))join(i,j);
  }
  // Explicit fuel pipes are deliberate cross-feed connections, including across a decoupler.
  for(const part of parts)if(part.kind==="fuel-line"){
