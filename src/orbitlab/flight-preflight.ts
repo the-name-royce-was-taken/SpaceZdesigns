@@ -163,7 +163,7 @@ export function prepareSpaceZFlight(parts: readonly BuildPart[], craftName: stri
       throw new Error("A fuel tank has an invalid capacity.");
   }
 
-  const fuelGroups=fuelSupplyGroups(parts).filter(group=>group.engineIds.length>0);
+  const fuelGroups=fuelSupplyGroups(parts).filter(group=>group.engineParts.length>0);
   const accessibleTankParts=new Set(fuelGroups.flatMap(group=>group.tankParts));
   const fuelGroupByEngine=new Map(fuelGroups.flatMap(group=>group.engineParts.map(part=>[part,group.id] as const)));
   const aero = buildOrbitlabAeroModel(parts, craftName);
