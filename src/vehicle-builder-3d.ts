@@ -304,6 +304,100 @@ export function animateLandingLegModels(root:THREE.Object3D,dt:number){
   }
  });
 }
+export function createBuildPartModel(p:BuildPart,assembly:readonly BuildPart[]=[]){
+  const s=partCatalog.find(item=>item.kind===p.kind)!,mat=new THREE.MeshStandardMaterial({color:s.color,roughness:.48,metalness:.24,flatShading:false,side:THREE.DoubleSide});
+  const g=new THREE.Group();g.userData.partId=p.id;
+  const add=(geo:THREE.BufferGeometry,m:THREE.Material=mat,pos:THREE.Vector3=new THREE.Vector3())=>{const mesh=new THREE.Mesh(geo,m);mesh.position.copy(pos);mesh.castShadow=true;mesh.receiveShadow=true;g.add(mesh);return mesh;};
+  if(p.kind==="capsule"){
+   const shell=new THREE.MeshStandardMaterial({color:0xe2e9ed,roughness:.34,metalness:.42});
+   const dark=new THREE.MeshStandardMaterial({color:0x435b6c,roughness:.28,metalness:.55});
+   const glass=new THREE.MeshStandardMaterial({color:0x4bb6d4,roughness:.18,metalness:.58});
+   add(new THREE.CylinderGeometry(.43,.49,.62,32,3,false),shell,new THREE.Vector3(0,-.08,0));
+   add(new THREE.ConeGeometry(.43,.52,32,3,false),new THREE.MeshStandardMaterial({color:0xcbd7df,roughness:.3,metalness:.38}),new THREE.Vector3(0,.49,0));
+   add(new THREE.SphereGeometry(.135,24,16),glass,new THREE.Vector3(0,.02,.425));
+   add(new THREE.CylinderGeometry(.49,.49,.08,32),dark,new THREE.Vector3(0,-.405,0));
+  }
+  else if(p.kind==="tank"){
+   const alloy=new THREE.MeshStandardMaterial({color:0xc5d0d8,roughness:.4,metalness:.38});
+   const seam=new THREE.MeshStandardMaterial({color:0x536b7d,roughness:.36,metalness:.68});
+   const topRadius=Math.max(.08,Math.min(.9,p.topRadius??.44)),bottomRadius=Math.max(.08,Math.min(.9,p.bottomRadius??.44)),height=Math.max(.25,Math.min(3,p.height??.96)),half=height/2;
+   add(new THREE.CylinderGeometry(topRadius,bottomRadius,height,48,12,false),alloy);
+   for(const t of [.16,.5,.84]){const y=(t-.5)*height,radius=bottomRadius+(topRadius-bottomRadius)*t;const band=add(new THREE.TorusGeometry(radius+.006,.014,8,48),seam,new THREE.Vector3(0,y,0));band.rotation.x=Math.PI/2;}
+   const topRim=add(new THREE.TorusGeometry(topRadius,.018,8,48),seam,new THREE.Vector3(0,half,0));topRim.rotation.x=Math.PI/2;
+   const bottomRim=add(new THREE.TorusGeometry(bottomRadius,.018,8,48),seam,new THREE.Vector3(0,-half,0));bottomRim.rotation.x=Math.PI/2;
+  }
+  else if(p.kind==="nose-cone"||isFairingKind(p.kind)){
+   const base=Math.max(.08,Math.min(.9,p.bottomRadius??.44)),height=Math.max(.25,Math.min(3,p.height??defaultFairingHeight(p.kind)));
+   const shell=new THREE.MeshStandardMaterial({color:s.color,roughness:.38,metalness:.28,side:THREE.DoubleSide});
+   if(p.kind==="nose-cone")add(new THREE.ConeGeometry(base,height,48,12,false),shell);
+   else if(p.kind==="conical-fairing")add(new THREE.CylinderGeometry(.018,base,height,48,12,false),shell);
+   else if(p.kind==="interstage-fairing"){
+    add(new THREE.CylinderGeometry(base*.78,base,height,48,2,true),shell);
+    for(const [y,r] of [[-height/2,base],[height/2,base*.78]] as const){const rim=add(new THREE.TorusGeometry(r,.018,8,48),new THREE.MeshStandardMaterial({color:0x536b7d,metalness:.65}),new THREE.Vector3(0,y,0));rim.rotation.x=Math.PI/2;}
+   }else{
+    const points=Array.from({length:25},(_,i)=>{const t=i/24;const radius=base*Math.sqrt(Math.max(0,1-t*t));return new THREE.Vector2(radius,-height/2+t*height);});
+    add(new THREE.LatheGeometry(points,48),shell);
+    if(p.kind==="clam-shell-fairing"){const seam=new THREE.MeshStandardMaterial({color:0x536b7d,metalness:.55});for(const side of [-1,1])add(new THREE.CylinderGeometry(.008,.008,height*.82,8),seam,new THREE.Vector3(side*base*.7,0,0));}
+   }
+   const rim=add(new THREE.TorusGeometry(base,.018,8,48),new THREE.MeshStandardMaterial({color:0x536b7d,metalness:.65}),new THREE.Vector3(0,-height/2,0));rim.rotation.x=Math.PI/2;
+  }
+  else if(p.kind==="airbrake"){
+   const metal=new THREE.MeshStandardMaterial({color:0xb78b68,metalness:.55,roughness:.42});add(new THREE.BoxGeometry(.7,.08,.5),metal);for(const side of [-1,1]){const panel=add(new THREE.BoxGeometry(.06,.42,.5),metal,new THREE.Vector3(side*.31,.22,0));panel.rotation.z=side*.22;}
+  }
+  else if(p.kind==="strake"){const metal=new THREE.MeshStandardMaterial({color:0x7898ad,metalness:.45,roughness:.4});add(new THREE.BoxGeometry(.12,.8,.42),metal);}
+  else if(p.kind==="engine"){g.add(createEngineModel(p.engineType??"liquid"));}else if(p.kind==="separator"){add(new THREE.CylinderGeometry(.5,.5,.2,40,2,false),new THREE.MeshStandardMaterial({color:0xd6b66d,roughness:.42,metalness:.42}));const ring=add(new THREE.TorusGeometry(.5,.032,10,40),new THREE.MeshStandardMaterial({color:0xffd77c,metalness:.55}),new THREE.Vector3(0,.09,0));ring.rotation.x=Math.PI/2;add(new THREE.CylinderGeometry(.44,.44,.055,40),new THREE.MeshStandardMaterial({color:0x536b7d,metalness:.7}),new THREE.Vector3(0,-.12,0));}
+  else if(p.kind==="side-decoupler"){const metal=new THREE.MeshStandardMaterial({color:0xe0bd70,metalness:.55,roughness:.4});add(new THREE.BoxGeometry(.72,.24,.3),metal);add(new THREE.BoxGeometry(.12,.34,.38),new THREE.MeshStandardMaterial({color:0x5d7483,metalness:.65}),new THREE.Vector3(.28,0,0));add(new THREE.BoxGeometry(.12,.34,.38),metal,new THREE.Vector3(-.28,0,0));}
+  else if(p.kind==="separator-thruster"){const metal=new THREE.MeshStandardMaterial({color:0xb6c3cb,metalness:.65,roughness:.36});add(new THREE.BoxGeometry(.32,.22,.3),metal);for(const side of [-1,1]){const nozzle=add(new THREE.CylinderGeometry(.07,.11,.22,16),new THREE.MeshStandardMaterial({color:0xd88b62,metalness:.55}));nozzle.rotation.z=Math.PI/2;nozzle.position.x=side*.2;}}
+  else if(p.kind==="fuel-line"){const a=assembly.find(part=>part.id===p.fuelLineStartId&&part.kind==="tank"),b=assembly.find(part=>part.id===p.fuelLineEndId&&part.kind==="tank");if(a&&b){const start=new THREE.Vector3(a.x??0,a.y??0,a.z??0),end=new THREE.Vector3(b.x??0,b.y??0,b.z??0),delta=end.clone().sub(start),direction=delta.clone().normalize(),from=start.clone().addScaledVector(direction,.46),to=end.clone().addScaledVector(direction,-.46),mid=from.clone().add(to).multiplyScalar(.5);mid.y-=Math.min(.65,Math.max(.22,delta.length()*.18));const curve=new THREE.CatmullRomCurve3([from,from.clone().lerp(mid,.55),mid,to.clone().lerp(mid,.55),to]);const local=new THREE.CatmullRomCurve3(curve.getPoints(64).map(point=>point.sub(mid)));const pipe=new THREE.MeshStandardMaterial({color:0x65aeb4,metalness:.7,roughness:.3,emissive:0x123b3e,emissiveIntensity:.35});add(new THREE.TubeGeometry(local,64,.045,8,false),pipe);g.position.copy(mid);} }
+  else if(p.kind==="fin"||p.kind==="wing"||p.kind==="control"){const geo=new THREE.BoxGeometry(s.size.x,s.size.y,s.size.z);add(geo);if(p.kind==="fin"){const fin=add(new THREE.BoxGeometry(.12,.72,.55));fin.position.set(.42,-.18,0);fin.rotation.z=-.22;}if(p.kind==="wing"){const tip=add(new THREE.BoxGeometry(.22,.12,.22));tip.position.x=.84;}}
+  else if(p.kind==="solar"){const length=Math.max(.8,Math.min(8,p.solarLength??2.4)),deployed=p.solarDeployed===true;add(new THREE.BoxGeometry(.2,.12,.22),new THREE.MeshStandardMaterial({color:0x8799a7,metalness:.65,roughness:.38}));const hinge=new THREE.Group();hinge.position.x=.1;hinge.rotation.z=deployed?0:-Math.PI/2;const panelMaterial=new THREE.MeshStandardMaterial({color:0x2678a5,metalness:.55,roughness:.35});const gridMaterial=new THREE.MeshStandardMaterial({color:0x9be4f4,metalness:.35,roughness:.42});const panel=new THREE.Mesh(new THREE.BoxGeometry(length,.035,.72),panelMaterial);panel.position.x=length/2;panel.castShadow=true;panel.receiveShadow=true;hinge.add(panel);for(let i=1;i<8;i++){const x=length*i/8,z=-.36+.72*i/8;const vertical=new THREE.Mesh(new THREE.BoxGeometry(.012,.004,.72),gridMaterial);vertical.position.set(x,.0195,0);hinge.add(vertical);const horizontal=new THREE.Mesh(new THREE.BoxGeometry(length,.004,.012),gridMaterial);horizontal.position.set(length/2,.0195,z);hinge.add(horizontal);}g.add(hinge);}
+  else if(p.kind==="landing-leg"){g.add(createLandingLegModel(p.retracted!==false,landingLegDeploymentAngle(p)));}
+   else if(p.kind==="wheel"){const steel=new THREE.MeshStandardMaterial({color:0x9aa9b2,metalness:.72,roughness:.36}),rubber=new THREE.MeshStandardMaterial({color:0x273542,roughness:.92});const strut=add(new THREE.CylinderGeometry(.055,.07,.72,12),steel,new THREE.Vector3(0,-.12,0));strut.rotation.z=-.22;const wheel=add(new THREE.CylinderGeometry(.14,.14,.09,12),rubber,new THREE.Vector3(.22,-.48,0));wheel.rotation.z=Math.PI/2;}
+   else if(p.kind==="rover-wheel"){
+   const rubber=new THREE.MeshStandardMaterial({color:0x26343d,roughness:.96}),hub=new THREE.MeshStandardMaterial({color:0x9aa8ad,metalness:.7,roughness:.32}),axle=new THREE.MeshStandardMaterial({color:0x667986,metalness:.65}),radius=p.radius??.24;
+   add(new THREE.BoxGeometry(.58,.12,.24),axle,new THREE.Vector3(0,.16,0));
+   for(const side of [-1,1]){const tire=add(new THREE.CylinderGeometry(radius,radius,.18,16,1),rubber,new THREE.Vector3(side*.22,-.12,0));tire.rotation.z=Math.PI/2;const rim=add(new THREE.CylinderGeometry(radius*.58,radius*.58,.19,12),hub,new THREE.Vector3(side*.22,-.12,0));rim.rotation.z=Math.PI/2;for(let i=0;i<16;i++){const a=i*Math.PI/8;const lug=add(new THREE.BoxGeometry(.2,.045,.045),rubber,new THREE.Vector3(side*.22,-.12+Math.cos(a)*(radius+.006),Math.sin(a)*(radius+.006)));lug.rotation.x=a;}}
+  }else if(p.kind==="heat-shield"){
+   const radius=p.radius??.62,thickness=p.thickness??.16,ablative=new THREE.MeshStandardMaterial({color:0x9a6548,roughness:.88,metalness:.08}),rim=new THREE.MeshStandardMaterial({color:0xc2a18a,roughness:.6,metalness:.35});
+   add(new THREE.CylinderGeometry(radius*.96,radius,thickness,32,2,false),ablative,new THREE.Vector3(0,-thickness/2,0));const edge=add(new THREE.TorusGeometry(radius*.97,.025,6,32),rim,new THREE.Vector3(0,-thickness-.002,0));edge.rotation.x=Math.PI/2;add(new THREE.CylinderGeometry(radius*.58,radius*.7,.012,32),new THREE.MeshStandardMaterial({color:0x493d38,roughness:.95}),new THREE.Vector3(0,.006,0));
+  }
+  else if(p.kind==="dock"){const steel=new THREE.MeshStandardMaterial({color:0xb9c7d0,roughness:.3,metalness:.78});add(new THREE.CylinderGeometry(.22,.28,.22,32,2,false),steel);const dockRing=add(new THREE.TorusGeometry(.22,.04,10,32),new THREE.MeshStandardMaterial({color:0x5b768b,metalness:.72}),new THREE.Vector3(0,.13,0));dockRing.rotation.x=Math.PI/2;add(new THREE.CylinderGeometry(.14,.14,.05,32),new THREE.MeshStandardMaterial({color:0x243d50,metalness:.45}),new THREE.Vector3(0,.15,0));}
+  else if(p.kind==="battery"){add(new THREE.BoxGeometry(.58,.32,.58),new THREE.MeshStandardMaterial({color:0x879b78,roughness:.56,metalness:.25}));for(let x=-1;x<=1;x++)add(new THREE.BoxGeometry(.035,.34,.62),new THREE.MeshStandardMaterial({color:0x354b5c,metalness:.5}),new THREE.Vector3(x*.18,0,0));}
+  else if(p.kind==="remote-control"||p.kind==="reaction-wheel"){
+   const topRadius=Math.max(.08,Math.min(.9,p.topRadius??.28)),bottomRadius=Math.max(.08,Math.min(.9,p.bottomRadius??.28)),height=.28,half=height/2;
+   const shell=new THREE.MeshStandardMaterial({color:p.kind==="remote-control"?0x718fa0:0x9baab4,roughness:.36,metalness:.68}),trim=new THREE.MeshStandardMaterial({color:p.kind==="remote-control"?0x29495b:0x344d5e,roughness:.3,metalness:.8}),detail=new THREE.MeshStandardMaterial({color:p.kind==="remote-control"?0x4bb6d4:0xcbd5db,emissive:p.kind==="remote-control"?0x103c4b:0x000000,emissiveIntensity:.45,roughness:.24,metalness:.55});
+   add(new THREE.CylinderGeometry(topRadius,bottomRadius,height,40,4,false),shell);
+   for(const [y,radius] of [[-half,bottomRadius],[half,topRadius]] as const){const rim=add(new THREE.TorusGeometry(radius,.014,8,40),trim,new THREE.Vector3(0,y,0));rim.rotation.x=Math.PI/2;}
+   const band=add(new THREE.TorusGeometry((topRadius+bottomRadius)/2,.012,8,40),trim);band.rotation.x=Math.PI/2;
+   if(p.kind==="remote-control"){add(new THREE.CylinderGeometry(topRadius*.22,topRadius*.22,.018,16),detail,new THREE.Vector3(0,half+.009,0));for(let i=0;i<3;i++)add(new THREE.SphereGeometry(.018,8,6),new THREE.MeshStandardMaterial({color:[0x58d6ad,0xe7bd62,0x70aee0][i],emissive:[0x145a43,0x624b18,0x183c62][i]}),new THREE.Vector3((i-1)*topRadius*.32,0,bottomRadius+.008));}
+   else{add(new THREE.CylinderGeometry(Math.min(topRadius,bottomRadius)*.34,Math.min(topRadius,bottomRadius)*.34,.035,20),detail,new THREE.Vector3(0,half+.018,0));const ring=add(new THREE.TorusGeometry(Math.min(topRadius,bottomRadius)*.58,.018,8,32),trim,new THREE.Vector3(0,half+.02,0));ring.rotation.x=Math.PI/2;}
+  }
+  else if(p.kind==="rcs"){add(new THREE.BoxGeometry(.34,.24,.34),new THREE.MeshStandardMaterial({color:0x8799a7,roughness:.38,metalness:.62}));for(let i=0;i<4;i++){const x=i%2?-.707:.707,z=i<2?-.707:.707;const direction=new THREE.Vector3(x,0,z).normalize();const nozzle=add(new THREE.CylinderGeometry(.055,.095,.2,12,2,false),new THREE.MeshStandardMaterial({color:0x647b8b,metalness:.72,roughness:.32}));nozzle.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),direction);nozzle.position.set(direction.x*.265,0,direction.z*.265);}g.scale.setScalar(.5);}
+  else if(p.kind==="strut"){add(new THREE.BoxGeometry(.1,1,.1));}
+  else if(p.kind==="structural-beam"){
+   const bays=Math.max(1,Math.min(12,Math.round(p.structuralLength??3))),bayLength=.4,half=bays*bayLength/2,rail=.105,tube=.022;
+   const steel=new THREE.MeshStandardMaterial({color:0xaab8c2,metalness:.72,roughness:.34}),brace=new THREE.MeshStandardMaterial({color:0x687d8d,metalness:.68,roughness:.4});
+   const bar=(start:THREE.Vector3,end:THREE.Vector3,r:number,m:THREE.Material)=>{const delta=end.clone().sub(start),mesh=add(new THREE.CylinderGeometry(r,r,delta.length(),8),m,start.clone().add(end).multiplyScalar(.5));mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),delta.normalize());};
+   for(const x of [-rail,rail])for(const z of [-rail,rail])bar(new THREE.Vector3(x,-half,z),new THREE.Vector3(x,half,z),tube,steel);
+   for(let i=0;i<=bays;i++){const y=-half+i*bayLength;for(const x of [-rail,rail])bar(new THREE.Vector3(x,y,-rail),new THREE.Vector3(x,y,rail),tube,steel);for(const z of [-rail,rail])bar(new THREE.Vector3(-rail,y,z),new THREE.Vector3(rail,y,z),tube,steel);}
+   for(let i=0;i<bays;i++){const y0=-half+i*bayLength,y1=y0+bayLength;for(const z of [-rail,rail]){bar(new THREE.Vector3(-rail,y0,z),new THREE.Vector3(rail,y1,z),tube,brace);bar(new THREE.Vector3(rail,y0,z),new THREE.Vector3(-rail,y1,z),tube,brace);}for(const x of [-rail,rail]){bar(new THREE.Vector3(x,y0,-rail),new THREE.Vector3(x,y1,rail),tube,brace);bar(new THREE.Vector3(x,y0,rail),new THREE.Vector3(x,y1,-rail),tube,brace);}}
+   for(const y of [-half,half])add(new THREE.BoxGeometry(.25,.035,.25),steel,new THREE.Vector3(0,y,0));
+  }
+  else if(p.kind==="structural-angle"){
+   const steel=new THREE.MeshStandardMaterial({color:0xd0a66d,metalness:.7,roughness:.34});
+   add(new THREE.BoxGeometry(.2,.2,.2),steel);
+   add(new THREE.BoxGeometry(.16,.32,.16),steel,new THREE.Vector3(0,.22,0));
+   add(new THREE.BoxGeometry(.32,.16,.16),steel,new THREE.Vector3(.22,0,0));
+  }
+  else if(p.kind==="structural-hub"){
+   const steel=new THREE.MeshStandardMaterial({color:0xc0ccd4,metalness:.72,roughness:.3}),dark=new THREE.MeshStandardMaterial({color:0x607789,metalness:.68});
+   add(new THREE.BoxGeometry(.22,.22,.22),steel);
+   for(const [x,y,z,axis] of [[0,.16,0,"y"],[0,-.16,0,"y"],[.16,0,0,"x"],[-.16,0,0,"x"],[0,0,.16,"z"],[0,0,-.16,"z"]] as [number,number,number,string][]){const socket=add(new THREE.CylinderGeometry(.09,.09,.12,8),dark,new THREE.Vector3(x,y,z));if(axis==="x")socket.rotation.z=Math.PI/2;else if(axis==="z")socket.rotation.x=Math.PI/2;}
+  }
+  if(p.kind!="fuel-line")g.position.set(p.x??0,p.y??0,p.z??0);g.rotation.set(p.rx??0,p.ry??0,p.rz??0);
+  return g;
+ }
+
 export function mountVehicleBuilder(host:HTMLElement,initial:BuildPart[],changed:(parts:BuildPart[])=>void,economy?:{purchase:(parts:BuildPart[])=>boolean}){
  host.innerHTML=`<div class="vab-tools"><div class="vab-tool-group"><button data-tool="select" class="active">SELECT</button><button data-tool="translate">MOVE</button><button data-tool="rotate">ROTATE</button><button data-tool="delete">DELETE</button></div><div class="vab-tool-group"><span class="vab-snap-status">MAGNETIC PART SNAP / ALWAYS ON · INVISIBLE 9×9 SURFACE NODES</span><label>SYMMETRY <select id="vab-symmetry"><option value="1">OFF</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select></label></div><div class="vab-tool-group"><button id="vab-undo">UNDO</button><button id="vab-redo">REDO</button><button id="vab-reset">RESET VIEW</button></div></div>
  <div class="vab-workspace"><div class="builder-toolbar"><span>VEHICLE ASSEMBLY BUILDING / 3D EDITOR</span><span>SELECT · ATTACH · MOVE · ROTATE</span><button type="button" id="vab-blueprints-toggle" class="vab-blueprints-trigger" aria-expanded="false">BLUEPRINTS</button></div><section id="vab-blueprints-panel" class="vab-blueprints-panel" hidden><div class="vab-blueprints-head"><div><b>BLUEPRINT LIBRARY</b><small>LOCAL INDEXEDDB STORAGE</small></div><button type="button" id="vab-blueprints-close" aria-label="Close blueprints">×</button></div><div id="vab-blueprints-list" class="vab-blueprints-list"><div class="vab-blueprints-empty">Loading saved builds…</div></div><div class="vab-blueprints-footer"><button type="button" id="vab-blueprint-add" class="vab-blueprint-add">＋ NEW BLUEPRINT</button></div></section><aside class="vab-catalog"><div class="vab-section-title">PARTS <small>SELECT TO ADD</small></div><label class="vab-category-label" for="vab-category-select">CATEGORY</label><select id="vab-category-select" class="vab-category-select" aria-label="Part category">${["Power","Aerodynamics","Payload","Other","Engines","Couplers","Controller","Structural"].map((name,i)=>`<option value="${name}" ${i===0?"selected":""}>${name.toUpperCase()}</option>`).join("")}</select><div class="vab-catalog-items" id="vab-catalog-items"></div></aside><div class="vab-workarea"><div class="builder-viewport vab-viewport"><canvas id="vehicle-3d-canvas" tabindex="0" aria-label="3D vehicle builder. Click to select; Control or Command click to add or remove parts; Shift click to select a range."></canvas><div class="builder-hud" id="vab-status">SELECT A PART OR ADD FROM THE CATALOG</div><div class="vab-axis">X / Y / Z</div></div><div class="vab-lower"><section><div class="vab-section-title"><span>CRAFT HIERARCHY <small id="vab-part-count">0 PARTS</small></span><button type="button" id="vab-activation-toggle" class="vab-activation-trigger" aria-expanded="false">ACTIVATION LIST</button></div><div class="vab-stage-summary" id="vab-stage-summary">NO ACTIVATION GROUPS / ADD A GROUP TO SEQUENCE PART ACTIONS</div><div class="builder-stack" id="builder-stack"></div><div class="vab-inspector" id="vab-inspector"><b>NO PART SELECTED</b><small>Select a component to inspect its placement.</small></div></section></div><section id="vab-activation-panel" class="vab-activation-panel" hidden><div class="vab-activation-head"><div><b>ACTIVATION LIST</b><small>ORDERED FLIGHT ACTION GROUPS</small></div><button type="button" id="vab-activation-add" aria-label="Add activation group">＋</button></div><div id="vab-activation-groups" class="vab-activation-groups"></div><div id="vab-activation-editor" class="vab-activation-editor" hidden></div></section></div></div>`;
@@ -434,99 +528,8 @@ export function mountVehicleBuilder(host:HTMLElement,initial:BuildPart[],changed
  const status=host.querySelector<HTMLElement>("#vab-status")!;
  const uid=()=>`part-${Math.random().toString(36).slice(2,10)}`;
  const spec=(kind:PartKind)=>parts.find(p=>p.kind===kind)!;
- function makeMesh(p:BuildPart){
-  const s=spec(p.kind),mat=new THREE.MeshStandardMaterial({color:s.color,roughness:.48,metalness:.24,flatShading:false,side:THREE.DoubleSide});
-  const g=new THREE.Group();g.userData.partId=p.id;
-  const add=(geo:THREE.BufferGeometry,m:THREE.Material=mat,pos:THREE.Vector3=new THREE.Vector3())=>{const mesh=new THREE.Mesh(geo,m);mesh.position.copy(pos);mesh.castShadow=true;mesh.receiveShadow=true;g.add(mesh);return mesh;};
-  if(p.kind==="capsule"){
-   const shell=new THREE.MeshStandardMaterial({color:0xe2e9ed,roughness:.34,metalness:.42});
-   const dark=new THREE.MeshStandardMaterial({color:0x435b6c,roughness:.28,metalness:.55});
-   const glass=new THREE.MeshStandardMaterial({color:0x4bb6d4,roughness:.18,metalness:.58});
-   add(new THREE.CylinderGeometry(.43,.49,.62,32,3,false),shell,new THREE.Vector3(0,-.08,0));
-   add(new THREE.ConeGeometry(.43,.52,32,3,false),new THREE.MeshStandardMaterial({color:0xcbd7df,roughness:.3,metalness:.38}),new THREE.Vector3(0,.49,0));
-   add(new THREE.SphereGeometry(.135,24,16),glass,new THREE.Vector3(0,.02,.425));
-   add(new THREE.CylinderGeometry(.49,.49,.08,32),dark,new THREE.Vector3(0,-.405,0));
-  }
-  else if(p.kind==="tank"){
-   const alloy=new THREE.MeshStandardMaterial({color:0xc5d0d8,roughness:.4,metalness:.38});
-   const seam=new THREE.MeshStandardMaterial({color:0x536b7d,roughness:.36,metalness:.68});
-   const topRadius=Math.max(.08,Math.min(.9,p.topRadius??.44)),bottomRadius=Math.max(.08,Math.min(.9,p.bottomRadius??.44)),height=Math.max(.25,Math.min(3,p.height??.96)),half=height/2;
-   add(new THREE.CylinderGeometry(topRadius,bottomRadius,height,48,12,false),alloy);
-   for(const t of [.16,.5,.84]){const y=(t-.5)*height,radius=bottomRadius+(topRadius-bottomRadius)*t;const band=add(new THREE.TorusGeometry(radius+.006,.014,8,48),seam,new THREE.Vector3(0,y,0));band.rotation.x=Math.PI/2;}
-   const topRim=add(new THREE.TorusGeometry(topRadius,.018,8,48),seam,new THREE.Vector3(0,half,0));topRim.rotation.x=Math.PI/2;
-   const bottomRim=add(new THREE.TorusGeometry(bottomRadius,.018,8,48),seam,new THREE.Vector3(0,-half,0));bottomRim.rotation.x=Math.PI/2;
-  }
-  else if(p.kind==="nose-cone"||isFairingKind(p.kind)){
-   const base=Math.max(.08,Math.min(.9,p.bottomRadius??.44)),height=Math.max(.25,Math.min(3,p.height??defaultFairingHeight(p.kind)));
-   const shell=new THREE.MeshStandardMaterial({color:s.color,roughness:.38,metalness:.28,side:THREE.DoubleSide});
-   if(p.kind==="nose-cone")add(new THREE.ConeGeometry(base,height,48,12,false),shell);
-   else if(p.kind==="conical-fairing")add(new THREE.CylinderGeometry(.018,base,height,48,12,false),shell);
-   else if(p.kind==="interstage-fairing"){
-    add(new THREE.CylinderGeometry(base*.78,base,height,48,2,true),shell);
-    for(const [y,r] of [[-height/2,base],[height/2,base*.78]] as const){const rim=add(new THREE.TorusGeometry(r,.018,8,48),new THREE.MeshStandardMaterial({color:0x536b7d,metalness:.65}),new THREE.Vector3(0,y,0));rim.rotation.x=Math.PI/2;}
-   }else{
-    const points=Array.from({length:25},(_,i)=>{const t=i/24;const radius=base*Math.sqrt(Math.max(0,1-t*t));return new THREE.Vector2(radius,-height/2+t*height);});
-    add(new THREE.LatheGeometry(points,48),shell);
-    if(p.kind==="clam-shell-fairing"){const seam=new THREE.MeshStandardMaterial({color:0x536b7d,metalness:.55});for(const side of [-1,1])add(new THREE.CylinderGeometry(.008,.008,height*.82,8),seam,new THREE.Vector3(side*base*.7,0,0));}
-   }
-   const rim=add(new THREE.TorusGeometry(base,.018,8,48),new THREE.MeshStandardMaterial({color:0x536b7d,metalness:.65}),new THREE.Vector3(0,-height/2,0));rim.rotation.x=Math.PI/2;
-  }
-  else if(p.kind==="airbrake"){
-   const metal=new THREE.MeshStandardMaterial({color:0xb78b68,metalness:.55,roughness:.42});add(new THREE.BoxGeometry(.7,.08,.5),metal);for(const side of [-1,1]){const panel=add(new THREE.BoxGeometry(.06,.42,.5),metal,new THREE.Vector3(side*.31,.22,0));panel.rotation.z=side*.22;}
-  }
-  else if(p.kind==="strake"){const metal=new THREE.MeshStandardMaterial({color:0x7898ad,metalness:.45,roughness:.4});add(new THREE.BoxGeometry(.12,.8,.42),metal);}
-  else if(p.kind==="engine"){g.add(createEngineModel(p.engineType??"liquid"));}else if(p.kind==="separator"){add(new THREE.CylinderGeometry(.5,.5,.2,40,2,false),new THREE.MeshStandardMaterial({color:0xd6b66d,roughness:.42,metalness:.42}));const ring=add(new THREE.TorusGeometry(.5,.032,10,40),new THREE.MeshStandardMaterial({color:0xffd77c,metalness:.55}),new THREE.Vector3(0,.09,0));ring.rotation.x=Math.PI/2;add(new THREE.CylinderGeometry(.44,.44,.055,40),new THREE.MeshStandardMaterial({color:0x536b7d,metalness:.7}),new THREE.Vector3(0,-.12,0));}
-  else if(p.kind==="side-decoupler"){const metal=new THREE.MeshStandardMaterial({color:0xe0bd70,metalness:.55,roughness:.4});add(new THREE.BoxGeometry(.72,.24,.3),metal);add(new THREE.BoxGeometry(.12,.34,.38),new THREE.MeshStandardMaterial({color:0x5d7483,metalness:.65}),new THREE.Vector3(.28,0,0));add(new THREE.BoxGeometry(.12,.34,.38),metal,new THREE.Vector3(-.28,0,0));}
-  else if(p.kind==="separator-thruster"){const metal=new THREE.MeshStandardMaterial({color:0xb6c3cb,metalness:.65,roughness:.36});add(new THREE.BoxGeometry(.32,.22,.3),metal);for(const side of [-1,1]){const nozzle=add(new THREE.CylinderGeometry(.07,.11,.22,16),new THREE.MeshStandardMaterial({color:0xd88b62,metalness:.55}));nozzle.rotation.z=Math.PI/2;nozzle.position.x=side*.2;}}
-  else if(p.kind==="fuel-line"){const a=tankPart(p.fuelLineStartId),b=tankPart(p.fuelLineEndId);if(a&&b){const route=pipeGeometry(tankWorldPosition(a),tankWorldPosition(b),a.id!,b.id!);const pipe=new THREE.MeshStandardMaterial({color:0x65aeb4,metalness:.7,roughness:.3,emissive:0x123b3e,emissiveIntensity:.35});add(route.geometry,pipe);g.position.copy(route.midpoint);} }
-  else if(p.kind==="fin"||p.kind==="wing"||p.kind==="control"){const geo=new THREE.BoxGeometry(s.size.x,s.size.y,s.size.z);add(geo);if(p.kind==="fin"){const fin=add(new THREE.BoxGeometry(.12,.72,.55));fin.position.set(.42,-.18,0);fin.rotation.z=-.22;}if(p.kind==="wing"){const tip=add(new THREE.BoxGeometry(.22,.12,.22));tip.position.x=.84;}}
-  else if(p.kind==="solar"){const length=Math.max(.8,Math.min(8,p.solarLength??2.4)),deployed=p.solarDeployed===true;add(new THREE.BoxGeometry(.2,.12,.22),new THREE.MeshStandardMaterial({color:0x8799a7,metalness:.65,roughness:.38}));const hinge=new THREE.Group();hinge.position.x=.1;hinge.rotation.z=deployed?0:-Math.PI/2;const panelMaterial=new THREE.MeshStandardMaterial({color:0x2678a5,metalness:.55,roughness:.35});const gridMaterial=new THREE.MeshStandardMaterial({color:0x9be4f4,metalness:.35,roughness:.42});const panel=new THREE.Mesh(new THREE.BoxGeometry(length,.035,.72),panelMaterial);panel.position.x=length/2;panel.castShadow=true;panel.receiveShadow=true;hinge.add(panel);for(let i=1;i<8;i++){const x=length*i/8,z=-.36+.72*i/8;const vertical=new THREE.Mesh(new THREE.BoxGeometry(.012,.004,.72),gridMaterial);vertical.position.set(x,.0195,0);hinge.add(vertical);const horizontal=new THREE.Mesh(new THREE.BoxGeometry(length,.004,.012),gridMaterial);horizontal.position.set(length/2,.0195,z);hinge.add(horizontal);}g.add(hinge);}
-  else if(p.kind==="landing-leg"){g.add(createLandingLegModel(p.retracted!==false,landingLegDeploymentAngle(p)));}
-   else if(p.kind==="wheel"){const steel=new THREE.MeshStandardMaterial({color:0x9aa9b2,metalness:.72,roughness:.36}),rubber=new THREE.MeshStandardMaterial({color:0x273542,roughness:.92});const strut=add(new THREE.CylinderGeometry(.055,.07,.72,12),steel,new THREE.Vector3(0,-.12,0));strut.rotation.z=-.22;const wheel=add(new THREE.CylinderGeometry(.14,.14,.09,12),rubber,new THREE.Vector3(.22,-.48,0));wheel.rotation.z=Math.PI/2;}
-   else if(p.kind==="rover-wheel"){
-   const rubber=new THREE.MeshStandardMaterial({color:0x26343d,roughness:.96}),hub=new THREE.MeshStandardMaterial({color:0x9aa8ad,metalness:.7,roughness:.32}),axle=new THREE.MeshStandardMaterial({color:0x667986,metalness:.65}),radius=p.radius??.24;
-   add(new THREE.BoxGeometry(.58,.12,.24),axle,new THREE.Vector3(0,.16,0));
-   for(const side of [-1,1]){const tire=add(new THREE.CylinderGeometry(radius,radius,.18,16,1),rubber,new THREE.Vector3(side*.22,-.12,0));tire.rotation.z=Math.PI/2;const rim=add(new THREE.CylinderGeometry(radius*.58,radius*.58,.19,12),hub,new THREE.Vector3(side*.22,-.12,0));rim.rotation.z=Math.PI/2;for(let i=0;i<16;i++){const a=i*Math.PI/8;const lug=add(new THREE.BoxGeometry(.2,.045,.045),rubber,new THREE.Vector3(side*.22,-.12+Math.cos(a)*(radius+.006),Math.sin(a)*(radius+.006)));lug.rotation.x=a;}}
-  }else if(p.kind==="heat-shield"){
-   const radius=p.radius??.62,thickness=p.thickness??.16,ablative=new THREE.MeshStandardMaterial({color:0x9a6548,roughness:.88,metalness:.08}),rim=new THREE.MeshStandardMaterial({color:0xc2a18a,roughness:.6,metalness:.35});
-   add(new THREE.CylinderGeometry(radius*.96,radius,thickness,32,2,false),ablative,new THREE.Vector3(0,-thickness/2,0));const edge=add(new THREE.TorusGeometry(radius*.97,.025,6,32),rim,new THREE.Vector3(0,-thickness-.002,0));edge.rotation.x=Math.PI/2;add(new THREE.CylinderGeometry(radius*.58,radius*.7,.012,32),new THREE.MeshStandardMaterial({color:0x493d38,roughness:.95}),new THREE.Vector3(0,.006,0));
-  }
-  else if(p.kind==="dock"){const steel=new THREE.MeshStandardMaterial({color:0xb9c7d0,roughness:.3,metalness:.78});add(new THREE.CylinderGeometry(.22,.28,.22,32,2,false),steel);const dockRing=add(new THREE.TorusGeometry(.22,.04,10,32),new THREE.MeshStandardMaterial({color:0x5b768b,metalness:.72}),new THREE.Vector3(0,.13,0));dockRing.rotation.x=Math.PI/2;add(new THREE.CylinderGeometry(.14,.14,.05,32),new THREE.MeshStandardMaterial({color:0x243d50,metalness:.45}),new THREE.Vector3(0,.15,0));}
-  else if(p.kind==="battery"){add(new THREE.BoxGeometry(.58,.32,.58),new THREE.MeshStandardMaterial({color:0x879b78,roughness:.56,metalness:.25}));for(let x=-1;x<=1;x++)add(new THREE.BoxGeometry(.035,.34,.62),new THREE.MeshStandardMaterial({color:0x354b5c,metalness:.5}),new THREE.Vector3(x*.18,0,0));}
-  else if(p.kind==="remote-control"||p.kind==="reaction-wheel"){
-   const topRadius=Math.max(.08,Math.min(.9,p.topRadius??.28)),bottomRadius=Math.max(.08,Math.min(.9,p.bottomRadius??.28)),height=.28,half=height/2;
-   const shell=new THREE.MeshStandardMaterial({color:p.kind==="remote-control"?0x718fa0:0x9baab4,roughness:.36,metalness:.68}),trim=new THREE.MeshStandardMaterial({color:p.kind==="remote-control"?0x29495b:0x344d5e,roughness:.3,metalness:.8}),detail=new THREE.MeshStandardMaterial({color:p.kind==="remote-control"?0x4bb6d4:0xcbd5db,emissive:p.kind==="remote-control"?0x103c4b:0x000000,emissiveIntensity:.45,roughness:.24,metalness:.55});
-   add(new THREE.CylinderGeometry(topRadius,bottomRadius,height,40,4,false),shell);
-   for(const [y,radius] of [[-half,bottomRadius],[half,topRadius]] as const){const rim=add(new THREE.TorusGeometry(radius,.014,8,40),trim,new THREE.Vector3(0,y,0));rim.rotation.x=Math.PI/2;}
-   const band=add(new THREE.TorusGeometry((topRadius+bottomRadius)/2,.012,8,40),trim);band.rotation.x=Math.PI/2;
-   if(p.kind==="remote-control"){add(new THREE.CylinderGeometry(topRadius*.22,topRadius*.22,.018,16),detail,new THREE.Vector3(0,half+.009,0));for(let i=0;i<3;i++)add(new THREE.SphereGeometry(.018,8,6),new THREE.MeshStandardMaterial({color:[0x58d6ad,0xe7bd62,0x70aee0][i],emissive:[0x145a43,0x624b18,0x183c62][i]}),new THREE.Vector3((i-1)*topRadius*.32,0,bottomRadius+.008));}
-   else{add(new THREE.CylinderGeometry(Math.min(topRadius,bottomRadius)*.34,Math.min(topRadius,bottomRadius)*.34,.035,20),detail,new THREE.Vector3(0,half+.018,0));const ring=add(new THREE.TorusGeometry(Math.min(topRadius,bottomRadius)*.58,.018,8,32),trim,new THREE.Vector3(0,half+.02,0));ring.rotation.x=Math.PI/2;}
-  }
-  else if(p.kind==="rcs"){add(new THREE.BoxGeometry(.34,.24,.34),new THREE.MeshStandardMaterial({color:0x8799a7,roughness:.38,metalness:.62}));for(let i=0;i<4;i++){const x=i%2?-.707:.707,z=i<2?-.707:.707;const direction=new THREE.Vector3(x,0,z).normalize();const nozzle=add(new THREE.CylinderGeometry(.055,.095,.2,12,2,false),new THREE.MeshStandardMaterial({color:0x647b8b,metalness:.72,roughness:.32}));nozzle.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),direction);nozzle.position.set(direction.x*.265,0,direction.z*.265);}g.scale.setScalar(.5);}
-  else if(p.kind==="strut"){add(new THREE.BoxGeometry(.1,1,.1));}
-  else if(p.kind==="structural-beam"){
-   const bays=Math.max(1,Math.min(12,Math.round(p.structuralLength??3))),bayLength=.4,half=bays*bayLength/2,rail=.105,tube=.022;
-   const steel=new THREE.MeshStandardMaterial({color:0xaab8c2,metalness:.72,roughness:.34}),brace=new THREE.MeshStandardMaterial({color:0x687d8d,metalness:.68,roughness:.4});
-   const bar=(start:THREE.Vector3,end:THREE.Vector3,r:number,m:THREE.Material)=>{const delta=end.clone().sub(start),mesh=add(new THREE.CylinderGeometry(r,r,delta.length(),8),m,start.clone().add(end).multiplyScalar(.5));mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),delta.normalize());};
-   for(const x of [-rail,rail])for(const z of [-rail,rail])bar(new THREE.Vector3(x,-half,z),new THREE.Vector3(x,half,z),tube,steel);
-   for(let i=0;i<=bays;i++){const y=-half+i*bayLength;for(const x of [-rail,rail])bar(new THREE.Vector3(x,y,-rail),new THREE.Vector3(x,y,rail),tube,steel);for(const z of [-rail,rail])bar(new THREE.Vector3(-rail,y,z),new THREE.Vector3(rail,y,z),tube,steel);}
-   for(let i=0;i<bays;i++){const y0=-half+i*bayLength,y1=y0+bayLength;for(const z of [-rail,rail]){bar(new THREE.Vector3(-rail,y0,z),new THREE.Vector3(rail,y1,z),tube,brace);bar(new THREE.Vector3(rail,y0,z),new THREE.Vector3(-rail,y1,z),tube,brace);}for(const x of [-rail,rail]){bar(new THREE.Vector3(x,y0,-rail),new THREE.Vector3(x,y1,rail),tube,brace);bar(new THREE.Vector3(x,y0,rail),new THREE.Vector3(x,y1,-rail),tube,brace);}}
-   for(const y of [-half,half])add(new THREE.BoxGeometry(.25,.035,.25),steel,new THREE.Vector3(0,y,0));
-  }
-  else if(p.kind==="structural-angle"){
-   const steel=new THREE.MeshStandardMaterial({color:0xd0a66d,metalness:.7,roughness:.34});
-   add(new THREE.BoxGeometry(.2,.2,.2),steel);
-   add(new THREE.BoxGeometry(.16,.32,.16),steel,new THREE.Vector3(0,.22,0));
-   add(new THREE.BoxGeometry(.32,.16,.16),steel,new THREE.Vector3(.22,0,0));
-  }
-  else if(p.kind==="structural-hub"){
-   const steel=new THREE.MeshStandardMaterial({color:0xc0ccd4,metalness:.72,roughness:.3}),dark=new THREE.MeshStandardMaterial({color:0x607789,metalness:.68});
-   add(new THREE.BoxGeometry(.22,.22,.22),steel);
-   for(const [x,y,z,axis] of [[0,.16,0,"y"],[0,-.16,0,"y"],[.16,0,0,"x"],[-.16,0,0,"x"],[0,0,.16,"z"],[0,0,-.16,"z"]] as [number,number,number,string][]){const socket=add(new THREE.CylinderGeometry(.09,.09,.12,8),dark,new THREE.Vector3(x,y,z));if(axis==="x")socket.rotation.z=Math.PI/2;else if(axis==="z")socket.rotation.x=Math.PI/2;}
-  }
-  g.position.set(p.x??0,p.y??(craft.length*.6),p.z??0);g.rotation.set(p.rx??0,p.ry??0,p.rz??0);
-  return g;
- }
+ function makeMesh(p:BuildPart){return createBuildPartModel(p,craft);}
+
  function syncPartFromGroup(g:THREE.Group){const p=craft.find(v=>v.id===g.userData.partId);if(!p)return;p.x=g.position.x;p.y=g.position.y;p.z=g.position.z;p.rx=g.rotation.x;p.ry=g.rotation.y;p.rz=g.rotation.z;}
  function syncMultiSelectionParts(){multiSelectionPivot.updateMatrixWorld(true);const partsById=new Map(craft.map(part=>[part.id,part]));for(const child of multiSelectionPivot.children){if(!(child instanceof THREE.Group))continue;const p=partsById.get(String(child.userData.partId));if(!p)continue;const position=child.getWorldPosition(new THREE.Vector3()),rotation=new THREE.Euler().setFromQuaternion(child.getWorldQuaternion(new THREE.Quaternion()),"XYZ");p.x=position.x;p.y=position.y;p.z=position.z;p.rx=rotation.x;p.ry=rotation.y;p.rz=rotation.z;}}
  function releaseMultiSelectionTransform(){if(!multiSelectionActive)return;multiSelectionPivot.updateMatrixWorld(true);for(const child of [...multiSelectionPivot.children]){if(child instanceof THREE.Group){craftGroup.attach(child);syncPartFromGroup(child);}}multiSelectionActive=false;transform.detach();}
