@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { WorldRecord } from "./worlds";
-import { mountVehicleBuilder, partCatalog, partCost, engineVariants, isFairingKind, defaultFairingHeight, createEngineModel, createLandingLegModel, landingLegDeploymentAngle, engineGimbalRotation, partMassTonnes, setLandingLegDeployment, animateLandingLegModels, type BuildPart } from "./vehicle-builder-3d";
+import { mountVehicleBuilder, createBuildPartModel, partCatalog, partCost, engineVariants, isFairingKind, defaultFairingHeight, createEngineModel, createLandingLegModel, landingLegDeploymentAngle, engineGimbalRotation, partMassTonnes, setLandingLegDeployment, animateLandingLegModels, type BuildPart } from "./vehicle-builder-3d";
 import { tankFuelCapacity } from "./vehicle-assembly";
 import { prepareSpaceZFlight, landingLegBounds } from "./orbitlab/flight-preflight";
 import { deleteBlueprint, exportBuildz, listBlueprints, renameBlueprint, saveBlueprint } from "./blueprints";
@@ -186,155 +186,9 @@ function hangar(){
 function disposeFlightScene(){if(flightFrame)cancelAnimationFrame(flightFrame);flightFrame=0;flightInputCleanup?.();flightInputCleanup=null;flightResizeObserver?.disconnect();flightResizeObserver=null;flightRenderer?.dispose();flightRenderer=null;}
 function disposeTrackingScene(){document.body.classList.remove("tracking-map-open");if(trackingFrame)cancelAnimationFrame(trackingFrame);trackingFrame=0;trackingResizeObserver?.disconnect();trackingResizeObserver=null;trackingRenderer?.dispose();trackingRenderer=null;}
 function makeRocket(parts:BuildPart[]=craft.parts):THREE.Group{
- const g=new THREE.Group();
- const enginePlumes:THREE.Group[]=[];
- const engineGimbals:THREE.Group[]=[];
- const rcsPlumes:THREE.Mesh[]=[];
- const solarAssemblies:{group:number;partId:string;hinge:THREE.Group;deployed:boolean}[]=[];
- const activationParts:{group:number;kind:BuildPart["kind"];object:THREE.Group;plume?:THREE.Mesh;hinge?:THREE.Group}[]=[];
- const mat=(color:number,metalness=.25)=>new THREE.MeshStandardMaterial({color,roughness:.48,metalness,side:THREE.FrontSide});
- const add=(geometry:THREE.BufferGeometry,material:THREE.Material,x=0,y=0,z=0)=>{const mesh=new THREE.Mesh(geometry,material);mesh.position.set(x,y,z);mesh.castShadow=true;mesh.receiveShadow=true;g.add(mesh);return mesh};
- parts.forEach((p,i)=>{
-  const y=p.y??(parts.length===3&&parts[0]?.kind==="capsule"&&parts[1]?.kind==="tank"&&parts[2]?.kind==="engine"?([1.885,.96,0][i]??0):(parts.length-1-i)*.96);
-  const partChildStart=g.children.length;
-  if(p.kind==="capsule"){
-   add(new THREE.CylinderGeometry(.43,.49,.62,32,3,false),mat(0xe1e9ef,.4),p.x??0,y-.08,p.z??0);
-   add(new THREE.ConeGeometry(.43,.52,32,3,false),mat(0xc7d4de,.36),p.x??0,y+.49,p.z??0);
-   add(new THREE.SphereGeometry(.13,24,16),mat(0x45b6d5,.62),p.x??0,y+.02,(p.z??0)+.425);
-  }else if(p.kind==="tank"){
-   const top=p.topRadius??.44,bottom=p.bottomRadius??.44,height=p.height??.96;
-   add(new THREE.CylinderGeometry(top,bottom,height,40,8,false),mat(0xc5d0d8,.4),p.x??0,y,p.z??0);
-  }else if(p.kind==="nose-cone"||isFairingKind(p.kind)){
-    const base=p.bottomRadius??.44,height=p.height??defaultFairingHeight(p.kind),color=partCatalog.find(item=>item.kind===p.kind)?.color??0x9bb6c9;
-    const shell=mat(color,.35);
-    if(p.kind==="nose-cone")add(new THREE.ConeGeometry(base,height,40,10),shell,p.x??0,y,p.z??0);
-    else if(p.kind==="conical-fairing")add(new THREE.CylinderGeometry(.018,base,height,40,10),shell,p.x??0,y,p.z??0);
-    else if(p.kind==="interstage-fairing")add(new THREE.CylinderGeometry(base*.78,base,height,40,2,true),shell,p.x??0,y,p.z??0);
-    else {const points=Array.from({length:25},(_,i)=>{const t=i/24;return new THREE.Vector2(base*Math.sqrt(Math.max(0,1-t*t)),-height/2+t*height);});add(new THREE.LatheGeometry(points,40),shell,p.x??0,y,p.z??0);}
-   }else if(p.kind==="airbrake"){
-   add(new THREE.BoxGeometry(.7,.08,.5),mat(0xb78b68,.55),p.x??0,y,p.z??0);
-  }else if(p.kind==="strake"){
-   add(new THREE.BoxGeometry(.12,.8,.42),mat(0x7898ad,.45),p.x??0,y,p.z??0);
-  }else if(p.kind==="side-decoupler"){
-   add(new THREE.BoxGeometry(.72,.24,.3),mat(0xe0bd70,.55),p.x??0,y,p.z??0);
-   add(new THREE.BoxGeometry(.12,.34,.38),mat(0x5d7483,.65),(p.x??0)+.28,y,p.z??0);
-   add(new THREE.BoxGeometry(.12,.34,.38),mat(0xe0bd70,.55),(p.x??0)-.28,y,p.z??0);
-  }else if(p.kind==="separator-thruster"){
-   add(new THREE.BoxGeometry(.32,.22,.3),mat(0xb6c3cb,.65),p.x??0,y,p.z??0);
-   for(const side of [-1,1])add(new THREE.CylinderGeometry(.07,.11,.22,16),mat(0xd88b62,.55),(p.x??0)+side*.2,y,p.z??0);
-  }else if(p.kind==="fuel-line"){
-   const endpoint=(id:string|undefined)=>{if(!id)return null;const index=parts.findIndex(part=>part.id===id&&part.kind==="tank");if(index<0)return null;const tank=parts[index]!;return new THREE.Vector3(tank.x??0,tank.y??(parts.length-1-index)*1.05,tank.z??0);};
-   const start=endpoint(p.fuelLineStartId),end=endpoint(p.fuelLineEndId);
-   if(start&&end){const delta=end.clone().sub(start),direction=delta.clone().normalize();const a=start.clone().add(direction.clone().multiplyScalar(.46)),b=end.clone().sub(direction.clone().multiplyScalar(.46));const mid=a.clone().add(b).multiplyScalar(.5);mid.y-=Math.min(.65,Math.max(.22,delta.length()*.18));const curve=new THREE.CatmullRomCurve3([a,a.clone().lerp(mid,.55),mid,b.clone().lerp(mid,.55),b]);add(new THREE.TubeGeometry(curve,32,.045,8,false),mat(0x65aeb4,.7));}
-  }else if(p.kind==="engine"){const engine=engineVariants.find(e=>e.id===(p.engineType??"liquid"))??engineVariants[0]!;const engineModel=createEngineModel(engine.id);engineModel.position.set(p.x??0,y,p.z??0);g.add(engineModel);
-    const nozzle=engineModel.userData.gimbalPivot as THREE.Group;const engineScale=engineModel.scale.x;
-    const flame=new THREE.Group();flame.position.set(0,-.68/engineScale-nozzle.position.y,0);flame.scale.setScalar(1/engineScale);flame.userData.engineScale=engineScale;flame.rotation.x=Math.PI;flame.visible=false;flame.userData.stage=partActivationGroup(p)??Math.max(1,Math.floor(p.engineStage??1));flame.userData.engineExhaust=true;flame.userData.engineType=engine.id;
-   const flameMaterial=(color:number,opacity:number)=>new THREE.MeshBasicMaterial({color,transparent:true,opacity,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide});
-   const flameProfiles:Record<string,[number,number,number,number][] >={
-    liquid:[[.30,1.45,0xff4b19,.28],[.20,1.12,0xff9a32,.56],[.105,.82,0xfff2cf,.88]],
-    solid:[[.39,1.18,0xff3d12,.36],[.29,.98,0xff8a22,.62],[.16,.72,0xffe5a0,.9]],
-    methalox:[[.25,1.55,0x287fff,.28],[.17,1.25,0x65caff,.52],[.085,.92,0xd8f5ff,.88]],
-    hydrolox:[[.22,2.05,0x3d9cff,.2],[.14,1.72,0x8bdcff,.42],[.065,1.3,0xe5fbff,.8]],
-    ion:[[.105,3.2,0x536bff,.16],[.065,2.65,0x55c9ff,.3],[.032,2.1,0xc7eaff,.56]]
-   };
-   const layers=flameProfiles[engine.id]??flameProfiles.liquid;
-   layers.forEach(([radius,length,color,opacity],index)=>{const cone=new THREE.Mesh(new THREE.ConeGeometry(radius,length,32,3,false),flameMaterial(color,opacity));cone.position.y=length/2;cone.renderOrder=10+index;cone.userData.baseOpacity=opacity;flame.add(cone);});
-   flame.userData.baseLength=engine.id==="hydrolox"?1.25:engine.id==="ion"?1.8:engine.id==="solid"?.9:1;
-   nozzle.add(flame);enginePlumes.push(flame);engineGimbals.push(nozzle);
-  }else if(p.kind==="separator"){
-   add(new THREE.CylinderGeometry(.5,.5,.2,40,2,false),mat(0xd6b66d,.45),p.x??0,y,p.z??0);
-   const sepRing=add(new THREE.TorusGeometry(.5,.032,10,40),mat(0xffd77c,.55),p.x??0,y+.09,p.z??0);sepRing.rotation.x=Math.PI/2;
-  }else if(p.kind==="fin"||p.kind==="wing"||p.kind==="control"){
-   const size=p.kind==="wing"?[1.7,.12,1.1]:p.kind==="fin"?[.9,.7,.18]:[1,.1,.42];
-   add(new THREE.BoxGeometry(size[0],size[1],size[2]),mat(p.kind==="control"?0xd1a66b:0x759bb7,.32),p.x??0,y,p.z??0);
-  }else if(p.kind==="solar"){
-   const length=Math.max(.8,Math.min(8,p.solarLength??2.4)),deployed=p.solarDeployed===true;
-   add(new THREE.BoxGeometry(.2,.12,.22),mat(0x8799a7,.65),p.x??0,y,p.z??0);
-   
-   const hinge=new THREE.Group();hinge.position.set((p.x??0)+.1,y,p.z??0);hinge.rotation.z=deployed?0:-Math.PI/2;
-   const panel=new THREE.Mesh(new THREE.BoxGeometry(length,.035,.72),mat(0x2678a5,.62));panel.position.x=length/2;panel.castShadow=true;panel.receiveShadow=true;hinge.add(panel);
-   const gridMaterial=mat(0x9be4f4,.35);for(let i=1;i<8;i++){const x=length*i/8,z=-.36+.72*i/8;const vertical=new THREE.Mesh(new THREE.BoxGeometry(.012,.004,.72),gridMaterial);vertical.position.set(x,.0195,0);hinge.add(vertical);const horizontal=new THREE.Mesh(new THREE.BoxGeometry(length,.004,.012),gridMaterial);horizontal.position.set(length/2,.0195,z);hinge.add(horizontal);}g.add(hinge);solarAssemblies.push({group:p.activationGroup??1,partId:p.id??"",hinge,deployed});
-  }else if(p.kind==="dock"){
-   add(new THREE.CylinderGeometry(.22,.28,.22,32,2,false),mat(0xb9c7d0,.78),p.x??0,y,p.z??0);
-   const dockRing=add(new THREE.TorusGeometry(.22,.04,10,32),mat(0x5b768b,.72),p.x??0,y+.13,p.z??0);dockRing.rotation.x=Math.PI/2;
-  }else if(p.kind==="landing-leg"){const landingLeg=createLandingLegModel(p.retracted!==false,landingLegDeploymentAngle(p));landingLeg.position.set(p.x??0,y,p.z??0);g.add(landingLeg);
-   }else if(p.kind==="heat-shield"){
-   const radius=p.radius??.62,thickness=p.thickness??.16,ablative=mat(0x9a6548,.08),rim=mat(0xc2a18a,.35);
-   add(new THREE.CylinderGeometry(radius*.96,radius,thickness,32,2,false),ablative,p.x??0,y-thickness/2,p.z??0);
-   const edge=add(new THREE.TorusGeometry(radius*.97,.025,6,32),rim,p.x??0,y-thickness-.002,p.z??0);edge.rotation.x=Math.PI/2;
-   add(new THREE.CylinderGeometry(radius*.58,radius*.7,.012,32),mat(0x493d38,.05),p.x??0,y+.006,p.z??0);
-  }else if(p.kind==="rover-wheel"){
-   const radius=p.radius??.24,rubber=mat(0x26343d,.02),hub=mat(0x9aa8ad,.7);
-   const tire=add(new THREE.CylinderGeometry(radius,radius,.18,16,1),rubber,(p.x??0),y-.12,p.z??0);tire.rotation.z=Math.PI/2;
-   const rim=add(new THREE.CylinderGeometry(radius*.58,radius*.58,.19,12),hub,(p.x??0),y-.12,p.z??0);rim.rotation.z=Math.PI/2;
-   for(let i=0;i<16;i++){const a=i*Math.PI/8;const lug=add(new THREE.BoxGeometry(.2,.045,.045),rubber,p.x??0,y-.12+Math.cos(a)*(radius+.006),(p.z??0)+Math.sin(a)*(radius+.006));lug.rotation.x=a;}
-  }else if(p.kind==="rcs"){
-   add(new THREE.BoxGeometry(.34,.22,.34),mat(0x899ba8,.72),p.x??0,y,p.z??0);
-   for(let i=0;i<4;i++){const a=i*Math.PI/2,dx=Math.cos(a),dz=Math.sin(a),nozzle=add(new THREE.CylinderGeometry(.055,.075,.13,10),mat(0xb5c3ca,.78),(p.x??0)+dx*.18,y,(p.z??0)+dz*.18);nozzle.rotation.z=dz*.55;nozzle.rotation.x=dx*.55;
-    const plume=new THREE.Mesh(new THREE.ConeGeometry(.055,.3,8),new THREE.MeshBasicMaterial({color:0x7ed7e9,transparent:true,opacity:.72,blending:THREE.AdditiveBlending,depthWrite:false}));plume.userData.rcsExhaust=true;plume.position.set((p.x??0)+dx*.27,y,(p.z??0)+dz*.27);plume.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),new THREE.Vector3(dx,0,dz));plume.visible=false;plume.userData.stage=partActivationGroup(p)??Number.MAX_SAFE_INTEGER;g.add(plume);rcsPlumes.push(plume);
-   }
-  }else if(p.kind==="remote-control"||p.kind==="reaction-wheel"){
-   const top=p.topRadius??.28,bottom=p.bottomRadius??.28,height=.28,half=height/2;
-   const shell=mat(p.kind==="remote-control"?0x718fa0:0x9baab4,.68),trim=mat(p.kind==="remote-control"?0x29495b:0x344d5e,.8),detail=mat(p.kind==="remote-control"?0x4bb6d4:0xcbd5db,.55);
-   add(new THREE.CylinderGeometry(top,bottom,height,32,4,false),shell,p.x??0,y,p.z??0);
-   for(const [offset,radius] of [[-half,bottom],[half,top]] as const){const rim=add(new THREE.TorusGeometry(radius,.014,8,32),trim,p.x??0,y+offset,p.z??0);rim.rotation.x=Math.PI/2;}
-   if(p.kind==="remote-control"){add(new THREE.CylinderGeometry(top*.22,top*.22,.018,16),detail,p.x??0,y+half+.009,p.z??0);for(let i=0;i<3;i++)add(new THREE.SphereGeometry(.018,8,6),mat([0x58d6ad,0xe7bd62,0x70aee0][i],.7),(p.x??0)+(i-1)*top*.32,y,(p.z??0)+bottom+.008);}
-   else{add(new THREE.CylinderGeometry(Math.min(top,bottom)*.34,Math.min(top,bottom)*.34,.035,20),detail,p.x??0,y+half+.018,p.z??0);const ring=add(new THREE.TorusGeometry(Math.min(top,bottom)*.58,.018,8,32),trim,p.x??0,y+half+.02,p.z??0);ring.rotation.x=Math.PI/2;}
-  }else if(p.kind==="wheel"){
-   const leg=add(new THREE.CylinderGeometry(.055,.07,.72,16),mat(0x8999a5,.55),(p.x??0)+.12,y,(p.z??0));
-   leg.rotation.z=-.22;
-   const wheel=add(new THREE.CylinderGeometry(.2,.2,.12,24),mat(0x273542,.12),(p.x??0)+.3,y-.28,p.z??0);
-   wheel.rotation.z=Math.PI/2;
-  }else if(p.kind==="strut"){
-   add(new THREE.BoxGeometry(.1,1,.1),mat(0xb7a88d,.62),p.x??0,y,p.z??0);
-  }else if(p.kind==="structural-beam"){
-   const bays=Math.max(1,Math.min(12,Math.round(p.structuralLength??3))),bayLength=.4,half=bays*bayLength/2,rail=.105,tube=.022;
-   const steel=mat(0xaab8c2,.72),brace=mat(0x687d8d,.68);
-   const bar=(start:THREE.Vector3,end:THREE.Vector3,radius:number,material:THREE.Material)=>{const delta=end.clone().sub(start),center=start.clone().add(end).multiplyScalar(.5),mesh=add(new THREE.CylinderGeometry(radius,radius,delta.length(),8),material,(p.x??0)+center.x,y+center.y,(p.z??0)+center.z);mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),delta.normalize());};
-   for(const x of [-rail,rail])for(const z of [-rail,rail])bar(new THREE.Vector3(x,-half,z),new THREE.Vector3(x,half,z),tube,steel);
-   for(let bay=0;bay<=bays;bay++){const level=-half+bay*bayLength;for(const x of [-rail,rail])bar(new THREE.Vector3(x,level,-rail),new THREE.Vector3(x,level,rail),tube,steel);for(const z of [-rail,rail])bar(new THREE.Vector3(-rail,level,z),new THREE.Vector3(rail,level,z),tube,steel);}
-   for(let bay=0;bay<bays;bay++){const y0=-half+bay*bayLength,y1=y0+bayLength;for(const z of [-rail,rail]){bar(new THREE.Vector3(-rail,y0,z),new THREE.Vector3(rail,y1,z),tube,brace);bar(new THREE.Vector3(rail,y0,z),new THREE.Vector3(-rail,y1,z),tube,brace);}for(const x of [-rail,rail]){bar(new THREE.Vector3(x,y0,-rail),new THREE.Vector3(x,y1,rail),tube,brace);bar(new THREE.Vector3(x,y0,rail),new THREE.Vector3(x,y1,-rail),tube,brace);}}
-   for(const level of [-half,half])add(new THREE.BoxGeometry(.25,.035,.25),steel,p.x??0,y+level,p.z??0);
-  }else if(p.kind==="structural-angle"){
-   const steel=mat(0xd0a66d,.7);
-   add(new THREE.BoxGeometry(.2,.2,.2),steel,p.x??0,y,p.z??0);
-   add(new THREE.BoxGeometry(.16,.32,.16),steel,p.x??0,y+.22,p.z??0);
-   add(new THREE.BoxGeometry(.32,.16,.16),steel,(p.x??0)+.22,y,p.z??0);
-  }else if(p.kind==="structural-hub"){
-   const steel=mat(0xc0ccd4,.72),dark=mat(0x607789,.68);
-   add(new THREE.BoxGeometry(.22,.22,.22),steel,p.x??0,y,p.z??0);
-   for(const [x,yOffset,z,axis] of [[0,.16,0,"y"],[0,-.16,0,"y"],[.16,0,0,"x"],[-.16,0,0,"x"],[0,0,.16,"z"],[0,0,-.16,"z"]] as [number,number,number,string][]){const socket=add(new THREE.CylinderGeometry(.09,.09,.12,8),dark,(p.x??0)+x,y+yOffset,(p.z??0)+z);if(axis==="x")socket.rotation.z=Math.PI/2;else if(axis==="z")socket.rotation.x=Math.PI/2;}
-  }else{
-   add(new THREE.BoxGeometry(.5,.3,.5),mat(p.kind==="battery"?0x879b78:0x9caeba,.45),p.x??0,y,p.z??0);
-  }
-  const partGroup=new THREE.Group();partGroup.userData.partId=p.id;partGroup.userData.partKind=p.kind;
-  const meshes=g.children.slice(partChildStart);meshes.forEach(mesh=>partGroup.add(mesh));
-  // Rebase craft-space meshes around the part origin before applying saved XYZ rotation.
-  // Fuel lines are endpoint-routed and are not rigid part geometry.
-  if(p.kind!=="fuel-line"){
-   const pivot=new THREE.Vector3(p.x??0,y,p.z??0);
-   for(const child of partGroup.children)child.position.sub(pivot);
-   partGroup.position.copy(pivot);
-   partGroup.rotation.set(p.rx??0,p.ry??0,p.rz??0);
-  }
-  g.add(partGroup);
-  const assignedGroup=partActivationGroup(p);
-  if(assignedGroup!==undefined){
-   const action:{group:number;kind:BuildPart["kind"];object:THREE.Group;plume?:THREE.Mesh;hinge?:THREE.Group}={group:assignedGroup,kind:p.kind,object:partGroup};
-   if(p.kind==="solar")action.hinge=solarAssemblies.find(panel=>panel.partId===p.id)?.hinge;
-   if(p.kind==="separator-thruster"){
-    const plume=new THREE.Mesh(new THREE.ConeGeometry(.13,.48,10),new THREE.MeshBasicMaterial({color:0xffa34d,transparent:true,opacity:.86}));
-    plume.position.set(p.x??0,y-.36,p.z??0);plume.rotation.x=Math.PI;plume.visible=false;partGroup.add(plume);action.plume=plume;
-   }
-   activationParts.push(action);
-  }
- });
- g.userData.enginePlumes=enginePlumes;
- g.userData.engineGimbals=engineGimbals;
- g.userData.rcsPlumes=rcsPlumes;
- g.userData.solarAssemblies=solarAssemblies;
- g.userData.activationParts=activationParts;
- return g;
+ const vehicle=new THREE.Group();
+ for(const part of parts)vehicle.add(createBuildPartModel(part,parts));
+ return vehicle;
 }
 function launchpad(){
  disposeFlightScene();const resumeExistingFlight=!!sim&&simWorldId===world()?.id&&!sim.state.landed&&!sim.state.crashed;if(!resumeExistingFlight){sim=null;simWorldId=null;activeFlightId=null;currentThrottle=0;currentPitch=0;}const activeWorld=world();if(activeWorld){const missions=activeWorld.state.missions??[],cleaned=removeCrashedFlightSaves(missions,null);if(cleaned.length!==missions.length){activeWorld.state.missions=cleaned;activeWorld.updatedAt=new Date().toISOString();void host.setWorld(activeWorld).catch(error=>host.toast(error instanceof Error?error.message:"Could not clean old crash records.","error"));}}const root=$("#flight-content");const components=connectedPartComponents(craft.parts);const activeComponent=components.find(component=>component.commandable&&component.parts.some(part=>part.kind==="engine"))??components.find(component=>component.commandable)??components.find(component=>component.parts.some(part=>part.kind==="engine"));const launchParts=activeComponent?.parts??craft.parts;let preflight:ReturnType<typeof prepareSpaceZFlight>;try{preflight=prepareSpaceZFlight(launchParts,craft.name);}catch(error){const message=error instanceof Error?error.message:"Vehicle preflight failed.";sim=null;simWorldId=null;root.innerHTML=`<section class="game-panel" style="max-width:760px;margin:12vh auto;padding:32px"><span class="panel-kicker">FLIGHT COMPUTER / PREFLIGHT ABORT</span><h2>VEHICLE NOT READY</h2><p>${esc(message)}</p><p>The flight scene was not loaded. Return to the VAB, correct the craft, and try again.</p><button class="primary-button" data-action="return-world">RETURN TO SPACE CENTER</button></section>`;host.toast(message,"error");return;}const preparedVehicle=preflight.vehicle,m=metricsForParts(launchParts);let spawnClearanceM=preparedVehicle.spawnClearanceM??.5,vehicleBottomClearanceM=.08;sim=null;simWorldId=null;
@@ -517,7 +371,7 @@ function tracking(rootOverride?:HTMLElement){
  
  const markerTexture=(triangle:boolean,color:string)=>{const c=document.createElement("canvas");c.width=64;c.height=64;const ctx=c.getContext("2d")!;ctx.fillStyle=color;ctx.strokeStyle="#e7f7ff";ctx.lineWidth=4;ctx.beginPath();if(triangle){ctx.moveTo(32,5);ctx.lineTo(59,57);ctx.lineTo(5,57);}else ctx.arc(32,32,22,0,Math.PI*2);ctx.closePath();ctx.fill();ctx.stroke();return new THREE.CanvasTexture(c);};
  const markerSize=(position:THREE.Vector3)=>{const viewDistance=Math.max(1e-12,camera.position.distanceTo(position));return 2*viewDistance*Math.tan(THREE.MathUtils.degToRad(camera.fov/2))*11/Math.max(1,canvas.clientHeight);},rockets=new Map<string,{sprite:THREE.Sprite;mission:FlightMission}>(),vehicleMeshes=new Map<string,THREE.Group>(),vehicleBounds=new Map<string,number>(),bodyMarkers=new Map<string,THREE.Sprite>();
- for(const [id,mesh] of planetMeshes){const bodyName=mesh.userData.bodyName as string,meta=bodies.find(item=>item[0]===bodyName);if(!meta)continue;const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:markerTexture(false,meta[4]),transparent:true,depthTest:false,depthWrite:false}));sprite.position.copy(mesh.position);sprite.scale.setScalar(markerSize(mesh.position));sprite.userData.bodyName=bodyName;system.add(sprite);bodyMarkers.set(id,sprite);markerObjects.set("body:"+bodyName,sprite);}
+ for(const [id,mesh] of planetMeshes){const bodyName=mesh.userData.bodyName as string,meta=bodies.find(item=>item[0]===bodyName);if(!meta)continue;const sprite=new THREE.Sprite(new THREE.SpriteMaterial({map:markerTexture(true,meta[4]),transparent:true,depthTest:false,depthWrite:false}));sprite.position.copy(mesh.position);sprite.scale.setScalar(markerSize(mesh.position));sprite.userData.bodyName=bodyName;system.add(sprite);bodyMarkers.set(id,sprite);markerObjects.set("body:"+bodyName,sprite);}
  const earthPosition=positions.get("earth")!;
  const rocketPosition=(state:FlightState)=>{const p=(state as FlightState&{position?:{x:number;y:number;z:number}}).position;if(p)return earthPosition.clone().add(new THREE.Vector3(p.x,p.y,p.z).multiplyScalar(LOCAL_SCALE));const radial=new THREE.Vector3(earthPosition.x,0,earthPosition.z).normalize(),tangent=new THREE.Vector3(-radial.z,0,radial.x);return earthPosition.clone().add(radial.multiplyScalar((6_371_000+Math.max(0,state.altitude))*LOCAL_SCALE)).add(tangent.multiplyScalar(state.x*LOCAL_SCALE));};
  const savedCrafts=(w?.state.craft??[]) as Craft[];
