@@ -7,7 +7,7 @@ export interface CareerAchievement {
   reward: number;
 }
 
-export const CAREER_STARTING_CREDITS = 300_000;
+export const CAREER_STARTING_CREDITS = 500_000;
 
 export const CAREER_ACHIEVEMENTS: CareerAchievement[] = [
   { id: "first-launch", name: "First Flight", description: "Achieve your first liftoff.", reward: 5_000 },
