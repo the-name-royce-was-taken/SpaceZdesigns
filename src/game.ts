@@ -557,6 +557,6 @@ function tracking(rootOverride?:HTMLElement){
    if(now-lastTrajectoryUpdate>100){predictRocketPath();lastTrajectoryUpdate=now;}
   }else trajectoryLine.visible=false;
   for(const {sprite} of rockets.values())sprite.scale.setScalar(rocketTrackingMarkerSize(distance));for(const sprite of bodyMarkers.values())sprite.scale.setScalar(markerSize());renderer.render(scene,camera);trackingFrame=requestAnimationFrame(animate);};trackingFrame=requestAnimationFrame(animate);
- root.addEventListener("DOMNodeRemoved",()=>{alive=false;document.body.classList.remove("tracking-map-open");trackingResizeObserver?.disconnect();disposeTrackingScene();},{once:true});
+ root.addEventListener("DOMNodeRemoved",()=>{alive=false;document.removeEventListener("keydown",escapeClose);document.body.classList.remove("tracking-map-open");trackingResizeObserver?.disconnect();disposeTrackingScene();},{once:true});
 }
 export function mountGame(h:Host){host=h;load();}
