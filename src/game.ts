@@ -186,8 +186,37 @@ function hangar(){
 function disposeFlightScene(){if(flightFrame)cancelAnimationFrame(flightFrame);flightFrame=0;flightInputCleanup?.();flightInputCleanup=null;flightResizeObserver?.disconnect();flightResizeObserver=null;flightRenderer?.dispose();flightRenderer=null;}
 function disposeTrackingScene(){document.body.classList.remove("tracking-map-open");if(trackingFrame)cancelAnimationFrame(trackingFrame);trackingFrame=0;trackingResizeObserver?.disconnect();trackingResizeObserver=null;trackingRenderer?.dispose();trackingRenderer=null;}
 function makeRocket(parts:BuildPart[]=craft.parts):THREE.Group{
- const vehicle=new THREE.Group();
- for(const part of parts)vehicle.add(createBuildPartModel(part,parts));
+ const vehicle=new THREE.Group(),enginePlumes:THREE.Group[]=[],engineGimbals:THREE.Group[]=[],rcsPlumes:THREE.Mesh[]=[],solarAssemblies:{group:number;partId:string;hinge:THREE.Group;deployed:boolean}[]=[],activationParts:{group:number;kind:BuildPart["kind"];object:THREE.Group;plume?:THREE.Mesh;hinge?:THREE.Group}[]=[];
+ for(const part of parts){
+  const model=createBuildPartModel(part,parts);vehicle.add(model);
+  if(part.kind==="engine"){
+   const engineModel=model.children.find(child=>child instanceof THREE.Group) as THREE.Group|undefined;
+   const nozzle=engineModel?.userData.gimbalPivot as THREE.Group|undefined;
+   if(nozzle){
+    const engineScale=engineModel!.scale.x||1,flame=new THREE.Group();
+    flame.position.set(0,-.68/engineScale-nozzle.position.y,0);flame.scale.setScalar(1/engineScale);flame.userData.engineScale=engineScale;flame.rotation.x=Math.PI;flame.visible=false;flame.userData.stage=partActivationGroup(part)??Math.max(1,Math.floor(part.engineStage??1));flame.userData.engineExhaust=true;flame.userData.engineType=part.engineType??"liquid";
+    const profiles:Record<string,[number,number,number,number][]>={
+     liquid:[[.30,1.45,0xff4b19,.28],[.20,1.12,0xff9a32,.56],[.105,.82,0xfff2cf,.88]],
+     solid:[[.39,1.18,0xff3d12,.36],[.29,.98,0xff8a22,.62],[.16,.72,0xffe5a0,.9]],
+     methalox:[[.25,1.55,0x287fff,.28],[.17,1.25,0x65caff,.52],[.085,.92,0xd8f5ff,.88]],
+     hydrolox:[[.22,2.05,0x3d9cff,.2],[.14,1.72,0x8bdcff,.42],[.065,1.3,0xe5fbff,.8]],
+     ion:[[.105,3.2,0x536bff,.16],[.065,2.65,0x55c9ff,.3],[.032,2.1,0xc7eaff,.56]]
+    };
+    (profiles[String(flame.userData.engineType)]??profiles.liquid!).forEach(([radius,length,color,opacity],index)=>{const material=new THREE.MeshBasicMaterial({color,transparent:true,opacity,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}),cone=new THREE.Mesh(new THREE.ConeGeometry(radius,length,32,3,false),material);cone.position.y=length/2;cone.renderOrder=10+index;cone.userData.baseOpacity=opacity;flame.add(cone);});
+    flame.userData.baseLength=flame.userData.engineType==="hydrolox"?1.25:flame.userData.engineType==="ion"?1.8:flame.userData.engineType==="solid"?.9:1;
+    nozzle.add(flame);enginePlumes.push(flame);engineGimbals.push(nozzle);
+   }
+  }
+  if(part.kind==="rcs"){
+   const stage=partActivationGroup(part)??Number.MAX_SAFE_INTEGER;
+   for(let i=0;i<4;i++){const angle=i*Math.PI/2,dx=Math.cos(angle),dz=Math.sin(angle),plume=new THREE.Mesh(new THREE.ConeGeometry(.055,.3,8),new THREE.MeshBasicMaterial({color:0x7ed7e9,transparent:true,opacity:.72,blending:THREE.AdditiveBlending,depthWrite:false}));plume.userData.rcsExhaust=true;plume.position.set(dx*.27,0,dz*.27);plume.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),new THREE.Vector3(dx,0,dz));plume.visible=false;plume.userData.stage=stage;model.add(plume);rcsPlumes.push(plume);}
+  }
+  let plume:THREE.Mesh|undefined;
+  if(part.kind==="separator-thruster"){plume=new THREE.Mesh(new THREE.ConeGeometry(.13,.48,10),new THREE.MeshBasicMaterial({color:0xffa34d,transparent:true,opacity:.86}));plume.position.set(0,-.36,0);plume.rotation.x=Math.PI;plume.visible=false;plume.userData.stage=partActivationGroup(part)??Number.MAX_SAFE_INTEGER;model.add(plume);}
+  const assignedGroup=partActivationGroup(part);
+  if(assignedGroup!==undefined){const action:{group:number;kind:BuildPart["kind"];object:THREE.Group;plume?:THREE.Mesh;hinge?:THREE.Group}={group:assignedGroup,kind:part.kind,object:model};if(plume)action.plume=plume;if(part.kind==="solar"){const hinge=model.children.find(child=>child instanceof THREE.Group) as THREE.Group|undefined;if(hinge){action.hinge=hinge;solarAssemblies.push({group:assignedGroup,partId:part.id??"",hinge,deployed:part.solarDeployed===true});}}activationParts.push(action);}
+ }
+ vehicle.userData.enginePlumes=enginePlumes;vehicle.userData.engineGimbals=engineGimbals;vehicle.userData.rcsPlumes=rcsPlumes;vehicle.userData.solarAssemblies=solarAssemblies;vehicle.userData.activationParts=activationParts;
  return vehicle;
 }
 function launchpad(){
