@@ -28,7 +28,7 @@ export function connectedPartComponents(parts:readonly BuildPart[],tolerance=.03
  const groups=new Map<number,BuildPart[]>();parts.forEach((p,i)=>{const root=find(i),list=groups.get(root)??[];list.push(p);groups.set(root,list);});
  return [...groups.values()].map(group=>({parts:group,partIds:group.flatMap(p=>p.id?[p.id]:[]),commandable:group.some(p=>p.kind==="capsule"||p.kind==="remote-control")}));
 /** Fuel is shared only inside a physically connected section; stack and side decouplers are hard feed boundaries. */
-export interface FuelSupplyGroup { id:string; partIds:string[]; engineIds:string[]; tankIds:string[]; fuelTonnes:number; }
+export interface FuelSupplyGroup { id:string; partIds:string[]; engineIds:string[]; tankIds:string[]; engineParts:BuildPart[]; tankParts:BuildPart[]; fuelTonnes:number; }
 export function fuelSupplyGroups(parts:readonly BuildPart[]):FuelSupplyGroup[]{
  const isSeparator=(part:BuildPart)=>part.kind==="separator"||part.kind==="side-decoupler";
  const eligible=parts.map((part,index)=>({part,index})).filter(({part})=>!isSeparator(part)&&part.kind!=="fuel-line");
@@ -52,7 +52,7 @@ export function fuelSupplyGroups(parts:readonly BuildPart[]):FuelSupplyGroup[]{
  return [...groups.values()].filter(group=>group.some(part=>part.kind==="tank"||part.kind==="engine")).map((group,index)=>{
   const ids=group.flatMap(part=>part.id?[part.id]:[]).sort();
   const tanks=group.filter(part=>part.kind==="tank");
-  return{id:ids[0]??"fuel-group-"+index,partIds:ids,engineIds:group.filter(part=>part.kind==="engine").flatMap(part=>part.id?[part.id]:[]),tankIds:tanks.flatMap(part=>part.id?[part.id]:[]),fuelTonnes:tanks.reduce((sum,tank)=>sum+tankFuelCapacity(tank),0)/1000};
+  return{id:ids[0]??"fuel-group-"+index,partIds:ids,engineIds:group.filter(part=>part.kind==="engine").flatMap(part=>part.id?[part.id]:[]),tankIds:tanks.flatMap(part=>part.id?[part.id]:[]),engineParts:group.filter(part=>part.kind==="engine"),tankParts:tanks,fuelTonnes:tanks.reduce((sum,tank)=>sum+tankFuelCapacity(tank),0)/1000};
  });
 }
 
