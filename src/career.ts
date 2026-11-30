@@ -63,3 +63,10 @@ export function getNewCareerAchievements(
   }
   return CAREER_ACHIEVEMENTS.filter(item => candidates.has(item.id) && !has(item.id));
 }
+
+/** Completed achievements whose credit rewards have not yet been recorded as paid. */
+export function getUnclaimedCareerAchievementRewards(completed: readonly string[], claimed: readonly string[]): CareerAchievement[] {
+  const completedIds = new Set(completed);
+  const claimedIds = new Set(claimed);
+  return CAREER_ACHIEVEMENTS.filter(item => completedIds.has(item.id) && !claimedIds.has(item.id));
+}
