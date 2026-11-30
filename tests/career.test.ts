@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CAREER_STARTING_CREDITS, canAffordCareerPurchase, getNewCareerAchievements, getUnclaimedCareerAchievementRewards } from "../src/career";
+import { CAREER_STARTING_CREDITS, canAffordCareerPurchase, getCareerBudget, getNewCareerAchievements, getUnclaimedCareerAchievementRewards } from "../src/career";
 
 describe("career achievement progression", () => {
   it("awards the launch and altitude milestones once", () => {
@@ -49,7 +49,12 @@ describe("career budget and part affordability", () => {
   it("starts new career saves with 300,000 credits", () => {
     expect(CAREER_STARTING_CREDITS).toBe(300_000);
   });
-  it("allows a part only when the available funds cover its full cost", () => {
+  it("sets the career budget to starting credits plus each credited achievement once", () => {
+    expect(getCareerBudget([])).toBe(300_000);
+    expect(getCareerBudget(["first-launch", "space-100km"])).toBe(330_000);
+    expect(getCareerBudget(["first-launch", "first-launch"])).toBe(305_000);
+  });
+  it("allows a part only when the budget covers the full craft cost", () => {
     expect(canAffordCareerPurchase(300_000, 230_000)).toBe(true);
     expect(canAffordCareerPurchase(230_000, 230_000)).toBe(true);
     expect(canAffordCareerPurchase(229_999, 230_000)).toBe(false);
