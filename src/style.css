@@ -578,3 +578,22 @@ body.tracking-map-open{overflow:hidden!important;overscroll-behavior:none}
 .tracking-live-controls label input{grid-column:1/-1;width:100%;accent-color:var(--cyan)}
 .tracking-3d-top #continue-live-flight{pointer-events:auto;white-space:nowrap}
 .tracking-3d-top #continue-live-flight[hidden]{display:none}
+
+
+/* The navigation map is a floating tablet; the live flight viewport remains visible and active behind it. */
+.tracking-tablet-overlay{position:fixed;inset:0;z-index:120;display:grid;place-items:center;padding:3vh 2vw;background:rgba(1,7,14,.22);backdrop-filter:blur(1.5px);pointer-events:auto}
+.tracking-tablet-overlay .tracking-3d-shell{width:min(1320px,96vw);height:min(850px,92vh);min-height:0;grid-template-columns:minmax(0,1fr) 330px;overflow:hidden;border:1px solid rgba(117,190,220,.48);border-radius:14px;box-shadow:0 24px 100px rgba(0,0,0,.72),0 0 0 1px rgba(3,16,28,.65);background:rgba(3,12,22,.97)}
+.tracking-tablet-overlay .tracking-3d-stage{min-height:0;height:100%}
+.tracking-tablet-overlay .tracking-3d-sidebar{min-height:0;overflow-y:auto;overscroll-behavior:contain}
+.tracking-tablet-overlay .tracking-3d-top{z-index:4}
+.tracking-tablet-overlay .tracking-3d-top #close-tracking-tablet{padding:7px 11px;border:1px solid rgba(101,226,255,.45);border-radius:6px;background:rgba(4,18,30,.92);color:#bcecf4;font:8px var(--mono);letter-spacing:.1em}
+.tracking-tablet-overlay .tracking-map-help{bottom:12px}
+@media(max-width:760px){
+ .tracking-tablet-overlay{padding:2vh 2vw}
+ .tracking-tablet-overlay .tracking-3d-shell{width:96vw;height:92vh;grid-template-columns:1fr;grid-template-rows:minmax(0,1fr) minmax(170px,36%);border-radius:10px}
+ .tracking-tablet-overlay .tracking-3d-stage{min-height:0;height:100%}
+ .tracking-tablet-overlay .tracking-3d-sidebar{min-height:0;max-height:none;overflow:auto;border-top:1px solid var(--line);padding:9px}
+ .tracking-tablet-overlay .tracking-3d-sidebar .body-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+ .tracking-tablet-overlay .tracking-3d-top{padding:8px}
+ .tracking-tablet-overlay .tracking-3d-top>.panel-kicker{font-size:7px}
+}
