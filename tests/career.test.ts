@@ -7,7 +7,7 @@ describe("career achievement progression", () => {
     expect(launch.map(item => item.id)).toEqual(["first-launch"]);
     const ascent = getNewCareerAchievements({ altitude: 120_000, vx: 0, vy: 900, maxQ: 31_000 }, ["first-launch"]);
     expect(ascent.map(item => item.id)).toEqual([
-      "altitude-1km", "altitude-5km", "altitude-25km", "altitude-10km", "altitude-50km", "space-100km", "speed-250ms", "speed-500ms", "max-q"
+      "altitude-1km", "altitude-5km", "altitude-25km", "speed-250ms", "speed-500ms", "altitude-10km", "altitude-50km", "space-100km", "max-q"
     ]);
     expect(getNewCareerAchievements({ altitude: 120_000, vx: 0, vy: 900, maxQ: 31_000 }, ["first-launch", ...ascent.map(item => item.id)])).toEqual([]);
   });
@@ -28,12 +28,12 @@ describe("career achievement progression", () => {
 
   it("awards simple altitude, speed, and flight-time milestones", () => {
     const earned = getNewCareerAchievements({ altitude: 25_000, vx: 500, vy: 0, maxQ: 0, fuelTonnes: 1, impactSpeedMps: 0, elapsed: 300 }, []);
-    expect(earned.map(item => item.id)).toEqual(["first-launch", "altitude-1km", "altitude-5km", "altitude-25km", "altitude-10km", "speed-250ms", "speed-500ms", "flight-60s", "flight-5min"]);
+    expect(earned.map(item => item.id)).toEqual(["first-launch", "altitude-1km", "altitude-5km", "altitude-25km", "speed-250ms", "speed-500ms", "flight-60s", "flight-5min", "altitude-10km"]);
   });
 
   it("distinguishes rough landings, safe landings, and running out of fuel", () => {
     const rough = getNewCareerAchievements({ altitude: 0, vx: 0, vy: 0, maxQ: 0, fuelTonnes: 0, impactSpeedMps: 7, elapsed: 80 }, [], "landing");
-    expect(rough.map(item => item.id)).toEqual(["first-landing", "rough-landing", "empty-tank-landing"]);
+    expect(rough.map(item => item.id)).toEqual(["flight-60s", "first-landing", "rough-landing", "empty-tank-landing"]);
   });
 
   it("awards crash landing achievements based on impact speed", () => {
