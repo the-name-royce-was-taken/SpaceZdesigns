@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { WorldRecord } from "./worlds";
-import { mountVehicleBuilder, createBuildPartModel, partCatalog, partCost, engineVariants, isFairingKind, defaultFairingHeight, createEngineModel, createLandingLegModel, landingLegDeploymentAngle, engineGimbalRotation, partMassTonnes, setLandingLegDeployment, animateLandingLegModels, type BuildPart } from "./vehicle-builder-3d";
+import { mountVehicleBuilder, createBuildPartModel, partCatalog, partCost, engineVariants, engineGimbalRotation, partMassTonnes, setLandingLegDeployment, animateLandingLegModels, type BuildPart } from "./vehicle-builder-3d";
 import { tankFuelCapacity } from "./vehicle-assembly";
 import { prepareSpaceZFlight, landingLegBounds } from "./orbitlab/flight-preflight";
 import { deleteBlueprint, exportBuildz, listBlueprints, renameBlueprint, saveBlueprint } from "./blueprints";
