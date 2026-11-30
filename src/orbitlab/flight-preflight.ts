@@ -7,6 +7,7 @@
 import { buildOrbitlabAeroModel } from "./vehicle-adapter";
 import { engineVariants, partCatalog, partMassTonnes, landingLegDeploymentAngle, type BuildPart } from "../vehicle-builder-3d";
 import { tankFuelCapacity } from "../vehicle-assembly";
+import { fuelSupplyGroups } from "../assembly-components";
 import { listActivationGroups, partActivationGroup } from "../activation";
 import { landingImpactCapacityForPart, type LandingSupportPart, type VehiclePhysics, type FlightEngine, type FlightAeroSurface, type Vector3 } from "../flight-physics";
 
@@ -120,7 +121,7 @@ function partStage(part: BuildPart): number {
  * Inertia is stored as radius-of-gyration squared because FlightSimulator
  * multiplies this value by current vehicle mass on each integration step.
  */
-function massProperties(parts: readonly BuildPart[]) {
+function massProperties(parts: readonly BuildPart[], accessibleTankIds:ReadonlySet<string>) {
   const bodies = parts.map(part => {
     const spec = partCatalog.find(item => item.kind === part.kind);
     if (!spec) throw new Error("Unsupported part type: " + part.kind);
@@ -142,8 +143,9 @@ function massProperties(parts: readonly BuildPart[]) {
   const ixx = bodies.reduce((sum, b) => sum + b.transverse + b.massKg * ((b.y-centerOfMassM.y)**2 + (b.z-centerOfMassM.z)**2), 0);
   const izz = bodies.reduce((sum, b) => sum + b.transverse + b.massKg * ((b.x-centerOfMassM.x)**2 + (b.y-centerOfMassM.y)**2), 0);
   const inertiaRadiusSquared = Math.max(.01, (ixx + izz) / (2 * totalKg));
-  return { dryMassTonnes: bodies.reduce((sum, b, i) => sum + (b.massKg - (parts[i]!.kind === "tank" ? tankFuelCapacity(parts[i]!) : 0)) / 1000, 0),
-    propellantTonnes: bodies.reduce((sum, b, i) => sum + (parts[i]!.kind === "tank" ? b.massKg - partCatalog.find(p => p.kind === parts[i]!.kind)!.mass * 1000 : 0), 0) / 1000,
+  const accessibleFuelKg=parts.reduce((sum,part)=>sum+(part.kind==="tank"&&part.id&&accessibleTankIds.has(part.id)?tankFuelCapacity(part):0),0);
+  return { dryMassTonnes: (totalKg-accessibleFuelKg)/1000,
+    propellantTonnes: accessibleFuelKg/1000,
     centerOfMassM, inertiaRadiusSquared };
 }
 
@@ -161,8 +163,11 @@ export function prepareSpaceZFlight(parts: readonly BuildPart[], craftName: stri
       throw new Error("A fuel tank has an invalid capacity.");
   }
 
+  const fuelGroups=fuelSupplyGroups(parts).filter(group=>group.engineIds.length>0);
+  const accessibleTankIds=new Set(fuelGroups.flatMap(group=>group.tankIds));
+  const fuelGroupByEngine=new Map(fuelGroups.flatMap(group=>group.engineIds.map(id=>[id,group.id] as const)));
   const aero = buildOrbitlabAeroModel(parts, craftName);
-  const mass = massProperties(parts);
+  const mass = massProperties(parts,accessibleTankIds);
   const contactCandidates = parts.map(part => {
     const d = dimensions(part);
     const y = part.y ?? 0;
@@ -197,6 +202,7 @@ export function prepareSpaceZFlight(parts: readonly BuildPart[], craftName: stri
     const variant = engineVariants.find(item => item.id === (part.engineType ?? "liquid")) ?? engineVariants[0]!;
     return {
       stage: partStage(part), thrustKN: variant.thrustKN, ispSeconds: variant.ispSeconds,
+      fuelGroup: part.id?fuelGroupByEngine.get(part.id):undefined,
       mountM: { x: part.x ?? 0, y: part.y ?? 0, z: part.z ?? 0 },
       thrustDirection: rotateLegPoint({ x: 0, y: 1, z: 0 }, part)
     };
@@ -234,6 +240,7 @@ export function prepareSpaceZFlight(parts: readonly BuildPart[], craftName: stri
     controlSurfaceStages: surfaces.map(partStage),
     aeroSurfaces: compileAeroSurfaces(parts),
     engines: engineManifest,
+    fuelPools: fuelGroups.map(group=>({id:group.id,fuelTonnes:group.fuelTonnes})),
     activationGroups: [...new Set([...listActivationGroups(parts), ...engineManifest.map(engine => engine.stage)])].sort((a,b) => a-b)
   };
   const wetMassTonnes = vehicle.dryMassTonnes + vehicle.fuelTonnes + rcsFuelTonnes;
