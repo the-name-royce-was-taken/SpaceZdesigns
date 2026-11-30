@@ -429,7 +429,7 @@ function tracking(rootOverride?:HTMLElement){
   }
   if(points.length<2){trajectoryLine.visible=false;return;}
   const curve=new THREE.CatmullRomCurve3(points,false,"centripetal");
-  trajectoryLine.geometry.dispose();trajectoryLine.geometry=new THREE.BufferGeometry().setFromPoints(curve.getPoints(Math.max(48,Math.min(180,points.length*2))));trajectoryLine.visible=true;
+  trajectoryLine.geometry.dispose();trajectoryLine.geometry=new THREE.BufferGeometry().setFromPoints(curve.getPoints(Math.max(120,Math.min(600,points.length*2))));trajectoryLine.visible=true;
  };
 
  const updateCamera=()=>{camera.position.set(targetPoint.x+Math.sin(rotY)*Math.cos(rotX)*distance,targetPoint.y+Math.sin(rotX)*distance,targetPoint.z+Math.cos(rotY)*Math.cos(rotX)*distance);camera.lookAt(targetPoint);};updateCamera();
