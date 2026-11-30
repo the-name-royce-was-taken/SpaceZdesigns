@@ -1,4 +1,5 @@
 import type { BuildPart } from "./vehicle-builder-3d";
+import { tankFuelCapacity } from "./vehicle-assembly";
 export interface PartComponent { partIds:string[]; parts:BuildPart[]; commandable:boolean; }
 const DIMENSIONS:Record<BuildPart["kind"],[number,number,number]>={
  capsule:[.98,1.195,.98],tank:[.88, .96,.88],engine:[.75,1.16,.75],separator:[1,.2,1],"side-decoupler":[.72,.34,.38],"separator-thruster":[.38,.24,.3],"fuel-line":[.12,.12,.12],fin:[.9,.7,.18],solar:[2.4,.12,.72],wing:[1.7,.12,1.1],control:[1,.1,.42],wheel:[.5,.72,.5],dock:[.56,.28,.56],battery:[.6,.35,.6],"remote-control":[.56,.28,.56],"reaction-wheel":[.56,.28,.56],rcs:[.4,.32,.4],strut:[.12,1,.12],"nose-cone":[.88,.8,.88],fairing:[.88,1.15,.88],"conical-fairing":[.88,1.15,.88],"interstage-fairing":[.88,1.15,.88],"clam-shell-fairing":[.88,1.15,.88],airbrake:[.7,.5,.5],strake:[.18,.8,.42],"landing-leg":[.3,1.05,.3],"heat-shield":[1,.18,1],"rover-wheel":[.65,.55,.3],"structural-beam":[.28,1.2,.28],"structural-angle":[.55,.55,.22],"structural-hub":[.48,.48,.48]
@@ -51,7 +52,7 @@ export function fuelSupplyGroups(parts:readonly BuildPart[]):FuelSupplyGroup[]{
  return [...groups.values()].filter(group=>group.some(part=>part.kind==="tank"||part.kind==="engine")).map((group,index)=>{
   const ids=group.flatMap(part=>part.id?[part.id]:[]).sort();
   const tanks=group.filter(part=>part.kind==="tank");
-  return{id:ids[0]??"fuel-group-"+index,partIds:ids,engineIds:group.filter(part=>part.kind==="engine").flatMap(part=>part.id?[part.id]:[]),tankIds:tanks.flatMap(part=>part.id?[part.id]:[]),fuelTonnes:0};
+  return{id:ids[0]??"fuel-group-"+index,partIds:ids,engineIds:group.filter(part=>part.kind==="engine").flatMap(part=>part.id?[part.id]:[]),tankIds:tanks.flatMap(part=>part.id?[part.id]:[]),fuelTonnes:tanks.reduce((sum,tank)=>sum+tankFuelCapacity(tank),0)/1000};
  });
 }
 
