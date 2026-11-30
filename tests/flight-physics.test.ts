@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EARTH_ROTATION_RATE, EARTH_SPIN_AXIS, earthRotationAt, aerodynamicCenterOfPressureLever, aerodynamicNormalForceDirection, preserveSteeringAuthority, stabilityAssistCommand, FlightSimulator, type VehiclePhysics } from "../src/flight-physics";
+import { EARTH_ROTATION_RATE, EARTH_SPIN_AXIS, earthRotationAt, aerodynamicCenterOfPressureLever, aerodynamicNormalForceDirection, aerodynamicRestoringMoment, preserveSteeringAuthority, stabilityAssistCommand, FlightSimulator, type VehiclePhysics } from "../src/flight-physics";
 const vehicle:VehiclePhysics={dryMassTonnes:2,fuelTonnes:.2,thrustKN:40,ispSeconds:300,referenceArea:.8,dragCoefficient:.5,liftSlope:2,inertia:1};
 const rotateByQuaternion=(q:{x:number;y:number;z:number;w:number},v:{x:number;y:number;z:number})=>{
  const p={x:q.y*v.z-q.z*v.y,y:q.z*v.x-q.x*v.z,z:q.x*v.y-q.y*v.x};
@@ -13,6 +13,11 @@ describe("fixed-step flight solver",()=>{
   expect(pilot.z+adjusted.z).toBeCloseTo(25);
   expect(preserveSteeringAuthority(pilot,{x:0,y:0,z:100}).z).toBe(100);
   expect(preserveSteeringAuthority({x:0,y:0,z:0},opposing)).toEqual(opposing);
+ });
+ it("softens aerodynamic restoring torque so the nose returns progressively after steering release",()=>{
+  expect(aerodynamicRestoringMoment({x:0,y:0,z:1000})).toEqual({x:0,y:0,z:320});
+  expect(aerodynamicRestoringMoment({x:1,y:2,z:3},0)).toEqual({x:0,y:0,z:0});
+  expect(aerodynamicRestoringMoment({x:1,y:2,z:3},2)).toEqual({x:1,y:2,z:3});
  });
  it("applies aerodynamic normal force opposite the angle of attack so the nose weathercocks into the airflow",()=>{
   const normal=aerodynamicNormalForceDirection({x:0,y:1,z:0},{x:0,y:1,z:.1});
