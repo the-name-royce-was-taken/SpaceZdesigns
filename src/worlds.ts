@@ -16,6 +16,7 @@ export interface WorldState {
   research: string[];
   blueprints?: BlueprintRecord[];
   achievements?: string[];
+  achievementRewardsClaimed?: string[];
   purchasedParts?: string[];
 }
 
@@ -66,6 +67,7 @@ function defaultState(mode: GameMode): WorldState {
     missions: [],
     research: [],
     achievements: [],
+    achievementRewardsClaimed: [],
     purchasedParts: []
   };
 }
@@ -101,6 +103,7 @@ function validateWorld(value: unknown): value is WorldRecord {
     && state.research.every((item) => typeof item === "string")
     && (state.blueprints === undefined || Array.isArray(state.blueprints))
     && (state.achievements === undefined || (Array.isArray(state.achievements) && state.achievements.every((item) => typeof item === "string")))
+    && (state.achievementRewardsClaimed === undefined || (Array.isArray(state.achievementRewardsClaimed) && state.achievementRewardsClaimed.every((item) => typeof item === "string")))
     && (state.purchasedParts === undefined || (Array.isArray(state.purchasedParts) && state.purchasedParts.every((item) => typeof item === "string")));
 }
 
