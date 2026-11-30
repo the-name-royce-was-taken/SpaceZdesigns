@@ -3,6 +3,7 @@ import { assignActivationGroup, isActivationCapable, listActivationGroups, partA
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { TransformControls } from "three/examples/jsm/controls/TransformControls.js";
 import { findAvailableAttachmentPlacement, findNearestAttachmentPlacement, tankFuelCapacity, validateAssembly } from "./vehicle-assembly";
+import { partsTouching } from "./assembly-components";
 import { groundDropDistance, groundSnapOffset, leftwardClearanceOffset, sideSpawnPosition, translatePartsY } from "./grounding";
 
 export type EngineType = "liquid" | "solid" | "ion" | "methalox" | "hydrolox";
@@ -567,7 +568,21 @@ export function mountVehicleBuilder(host:HTMLElement,initial:BuildPart[],changed
  }
  function rememberSafePose(g:THREE.Group,p:BuildPart){g.userData.safePose={position:g.position.clone(),rotation:g.rotation.clone(),parentId:p.parentId,parentNode:p.parentNode,childNode:p.childNode};}
 
- function hasCollision(g:THREE.Group,p:BuildPart){craftGroup.updateMatrixWorld(true);const bounds=new THREE.Box3().setFromObject(g);for(const other of craftGroup.children){if(other===g)continue;const otherPart=craft.find(candidate=>candidate.id===other.userData.partId);if(!otherPart)continue;if(p.parentId===otherPart.id||otherPart.parentId===p.id)continue;if(bounds.intersectsBox(new THREE.Box3().setFromObject(other)))return true;}return false;}
+ function findContactParent(g:THREE.Group,part:BuildPart):BuildPart|undefined{
+  craftGroup.updateMatrixWorld(true);
+  const bounds=new THREE.Box3().setFromObject(g).expandByScalar(.035),center=bounds.getCenter(new THREE.Vector3());
+  let best:BuildPart|undefined,bestDistance=Infinity;
+  for(const other of craftGroup.children){
+   if(other===g)continue;
+   const candidate=craft.find(item=>item.id===other.userData.partId);
+   if(!candidate||candidate.kind==="fuel-line"||candidate.id===part.id)continue;
+   const otherBounds=new THREE.Box3().setFromObject(other);
+   if(!bounds.intersectsBox(otherBounds))continue;
+   const distance=center.distanceTo(otherBounds.getCenter(new THREE.Vector3()));
+   if(distance<bestDistance){best=candidate;bestDistance=distance;}
+  }
+  return best;
+ }
  function refreshMultiSelection(){host.querySelectorAll<HTMLElement>(".vab-stack-row").forEach(row=>row.classList.toggle("selected",selectedIds.has(row.dataset.id??"")));if(selectedIds.size>1){selected=null;selectedId=null;tool=tool==="rotate"?"rotate":"translate";activateMultiSelectionTransform();host.querySelectorAll<HTMLButtonElement>("[data-tool]").forEach(b=>b.classList.toggle("active",b.dataset.tool===tool));host.querySelector<HTMLElement>("#vab-inspector")!.innerHTML="<b>"+selectedIds.size+" PARTS SELECTED</b><small>Individual shape controls are unavailable for multi-selection. Use MOVE or ROTATE to transform all selected parts together.</small>";status.textContent=selectedIds.size+" PARTS SELECTED / "+tool.toUpperCase()+" GROUP GIZMO ACTIVE";}else{releaseMultiSelectionTransform();const id=[...selectedIds][0];const group=id?craftGroup.children.find(g=>g.userData.partId===id) as THREE.Group|undefined:null;select(group??null);}}
  function togglePartSelection(id:string){if(selectedIds.has(id))selectedIds.delete(id);else selectedIds.add(id);selectionAnchorId=id;refreshMultiSelection();}
  function selectPartRange(id:string){const anchor=craft.findIndex(p=>p.id===selectionAnchorId),target=craft.findIndex(p=>p.id===id);if(anchor<0||target<0){togglePartSelection(id);return;}const [start,end]=[Math.min(anchor,target),Math.max(anchor,target)];selectedIds=new Set(craft.slice(start,end+1).map(p=>p.id!).filter(Boolean));refreshMultiSelection();}
@@ -671,12 +686,14 @@ export function mountVehicleBuilder(host:HTMLElement,initial:BuildPart[],changed
   // A magnetic joint is a full 3D connector alignment, including when the
   // TransformControls drag was constrained to one axis. Keeping the other
   // coordinates from the drag leaves aerodynamic surfaces visibly detached.
-  if(placement){part.x=placement.x;part.y=placement.y;part.z=placement.z;}
-  if(placement){part.parentId=placement.parentId;part.parentNode=placement.parentNode;part.childNode=placement.childNode;}
+  if(placement){part.x=placement.x;part.y=placement.y;part.z=placement.z;part.parentId=placement.parentId;part.parentNode=placement.parentNode;part.childNode=placement.childNode;}
   else{delete part.parentId;delete part.parentNode;delete part.childNode;}
   g.position.set(part.x??0,part.y??0,part.z??0);g.rotation.set(part.rx??0,part.ry??0,part.rz??0);
-  if(hasCollision(g,part)){Object.assign(part,previous);g.position.set(part.x??0,part.y??0,part.z??0);g.rotation.set(part.rx??0,part.ry??0,part.rz??0);return false;}
-  rememberSafePose(g,part);return Boolean(placement);
+  // A part that physically touches or clips another part is a valid contact joint,
+  // even when the two shapes have no matching magnetic connector nodes.
+  const contactParent=placement?undefined:findContactParent(g,part);
+  if(contactParent?.id){part.parentId=contactParent.id;delete part.parentNode;delete part.childNode;}
+  rememberSafePose(g,part);return Boolean(placement||contactParent);
  }
  function setTool(next:string){if(next==="delete"){if(selectedIds.size>1){for(const id of [...selectedIds])craft=craft.filter(p=>p.id!==id&&!(p.kind==="fuel-line"&&(p.fuelLineStartId===id||p.fuelLineEndId===id)));selectedIds.clear();selectedId=null;selected=null;releaseMultiSelectionTransform();redraw();record();}else if(selectedId)removePart(selectedId);else status.textContent="SELECT A PART TO DELETE";return;}tool=next;host.querySelectorAll<HTMLButtonElement>("[data-tool]").forEach(b=>b.classList.toggle("active",b.dataset.tool===next));if(next==="translate"||next==="rotate"){transform.setMode(next);if(selectedIds.size>1){if(!multiSelectionActive)activateMultiSelectionTransform();transform.attach(multiSelectionPivot);}else if(selected)transform.attach(selected);}else{if(next==="select"&&multiSelectionActive)releaseMultiSelectionTransform();transform.detach();}orbit.enabled=true;if(selectedIds.size>1){host.querySelector<HTMLElement>("#vab-inspector")!.innerHTML="<b>"+selectedIds.size+" PARTS SELECTED</b><small>Individual shape controls are unavailable for multi-selection. Use MOVE or ROTATE to transform all selected parts together.</small>";status.textContent=selectedIds.size+" PARTS SELECTED / "+next.toUpperCase()+" GROUP GIZMO ACTIVE";}else{inspect();status.textContent=next.toUpperCase()+" TOOL";}}
  host.querySelectorAll<HTMLButtonElement>("[data-tool]").forEach(b=>b.onclick=()=>setTool(b.dataset.tool!));
