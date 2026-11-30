@@ -483,8 +483,24 @@ function tracking(rootOverride?:HTMLElement){
   const cameraDirection=camera.getWorldDirection(new THREE.Vector3()),cameraRight=new THREE.Vector3().crossVectors(cameraDirection,camera.up).normalize(),cameraUp=camera.up.clone().normalize();
   for(const {sprite,mission} of rockets.values()){const q=mission.state.orientation;if(q){const forward=new THREE.Vector3(0,1,0).applyQuaternion(new THREE.Quaternion(q.x,q.y,q.z,q.w)).normalize(),screenX=forward.dot(cameraRight),screenY=forward.dot(cameraUp);if(Math.hypot(screenX,screenY)>1e-8)(sprite.material as THREE.SpriteMaterial).rotation=Math.atan2(screenX,screenY);}}
   const liveState=sim&&simWorldId===w?.id?sim.state:(liveRocketEntry&&"id" in liveRocketEntry[1].mission&&liveRocketEntry[1].mission.id===lastTerminalFlightId?lastTerminalFlightState:null);
-  if(liveState&&liveRocketEntry){liveRocketEntry[1].mission.state=structuredClone(liveState);liveRocketEntry[1].sprite.position.copy(rocketPosition(liveState));if(liveState.crashed||liveState.landed){trajectoryLine.visible=false;}else if(sim&&simWorldId===w?.id){const liveThrottle=document.querySelector<HTMLInputElement>("#throttle"),livePitch=document.querySelector<HTMLInputElement>("#pitch");if(mapThrottle&&liveThrottle)mapThrottle.value=liveThrottle.value;if(mapPitch&&livePitch)mapPitch.value=livePitch.value;if(now-lastTrajectoryUpdate>5000){predictRocketPath();lastTrajectoryUpdate=now;}}else trajectoryLine.visible=false;}else trajectoryLine.visible=false;
-  for(const {sprite} of rockets.values())sprite.scale.setScalar(markerSize(sprite.position));if(now-lastMapRender>=1000/30){renderer.render(scene,camera);lastMapRender=now;}trackingFrame=requestAnimationFrame(animate);};trackingFrame=requestAnimationFrame(animate);
+  if(liveState&&liveRocketEntry){
+   liveRocketEntry[1].mission.state=structuredClone(liveState);
+   liveRocketEntry[1].sprite.position.copy(rocketPosition(liveState));
+  }
+  for(const {sprite} of rockets.values())sprite.scale.setScalar(markerSize(sprite.position));
+  // Recompute the sampled future path for every map render, starting at the
+  // current simulator position rather than periodically extending an old path.
+  if(now-lastMapRender>=1000/30){
+   if(liveState&&!liveState.crashed&&!liveState.landed&&sim&&simWorldId===w?.id){
+    const liveThrottle=document.querySelector<HTMLInputElement>("#throttle"),livePitch=document.querySelector<HTMLInputElement>("#pitch");
+    if(liveThrottle){currentThrottle=Number(liveThrottle.value)/100;if(mapThrottle)mapThrottle.value=liveThrottle.value;}
+    if(livePitch){currentPitch=Number(livePitch.value);if(mapPitch)mapPitch.value=livePitch.value;}
+    predictRocketPath();
+   }else trajectoryLine.visible=false;
+   renderer.render(scene,camera);
+   lastMapRender=now;
+  }
+  trackingFrame=requestAnimationFrame(animate);};trackingFrame=requestAnimationFrame(animate);
  root.addEventListener("DOMNodeRemoved",()=>{alive=false;document.removeEventListener("keydown",escapeClose);document.body.classList.remove("tracking-map-open");trackingResizeObserver?.disconnect();disposeTrackingScene();},{once:true});
 }
 export function mountGame(h:Host){host=h;load();}
