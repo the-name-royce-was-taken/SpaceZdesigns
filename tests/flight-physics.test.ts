@@ -182,6 +182,10 @@ describe("fixed-step flight solver",()=>{
   expect(sim.state.crashed).toBe(true);
   expect(sim.state.impactSpeedMps).toBeGreaterThan(18);
  });
+ it("lands at or below 10 m/s and crashes above the 10 m/s impact threshold",()=>{
+  const makeImpact=(radialVelocity:number)=>{const sim=new FlightSimulator({...vehicle,spawnClearanceM:.5,launchRailLengthM:0});sim.launch();const position={x:6_371_001,y:0,z:0},surfaceVelocity={x:0,y:EARTH_SPIN_AXIS.z*position.x*EARTH_ROTATION_RATE,z:-EARTH_SPIN_AXIS.y*position.x*EARTH_ROTATION_RATE};sim.restoreState({...sim.state,position,velocity:{x:radialVelocity,y:surfaceVelocity.y,z:surfaceVelocity.z},landed:false,crashed:false});sim.step(1/120,{throttle:0,pitch:0});return sim.state;};
+  const gentle=makeImpact(-5),hard=makeImpact(-12);expect(gentle.landed).toBe(true);expect(gentle.crashed).toBe(false);expect(gentle.impactSpeedMps).toBeLessThanOrEqual(10);expect(hard.crashed).toBe(true);expect(hard.landed).toBe(false);expect(hard.impactSpeedMps).toBeGreaterThan(10);
+ });
  it("resets state and accumulator for a fresh launch",()=>{
   const sim=new FlightSimulator(vehicle);sim.launch();sim.step(.05,{throttle:1,pitch:0});sim.reset();
   expect(sim.state.altitude).toBe(0);expect(sim.state.fuelTonnes).toBe(vehicle.fuelTonnes);expect(sim.state.landed).toBe(true);
