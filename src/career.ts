@@ -45,7 +45,7 @@ export const CAREER_ACHIEVEMENTS: CareerAchievement[] = [
 export type CareerEvent = "launch" | "stage" | "landing" | "crash";
 
 export function getNewCareerAchievements(
-  state: Pick<FlightState, "altitude" | "vx" | "vy" | "maxQ" | "fuelTonnes" | "impactSpeedMps" | "elapsed">,
+  state: Pick<FlightState, "altitude" | "vx" | "vy" | "maxQ"> & Partial<Pick<FlightState, "fuelTonnes" | "impactSpeedMps" | "elapsed">>,
   unlocked: readonly string[],
   event?: CareerEvent
 ): CareerAchievement[] {
