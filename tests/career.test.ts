@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getNewCareerAchievements } from "../src/career";
+import { getNewCareerAchievements, getUnclaimedCareerAchievementRewards } from "../src/career";
 
 describe("career achievement progression", () => {
   it("awards the launch and altitude milestones once", () => {
@@ -28,5 +28,19 @@ describe("career achievement progression", () => {
 
   it("rewards first stage activation", () => {
     expect(getNewCareerAchievements({ altitude: 1_000, vx: 0, vy: 0, maxQ: 0 }, [], "stage").map(item => item.id)).toContain("first-stage");
+  });
+});
+
+describe("career achievement reward reconciliation", () => {
+  it("finds completed achievements that have not been paid", () => {
+    const unpaid = getUnclaimedCareerAchievementRewards(["first-launch", "space-100km", "max-q"], ["first-launch"]);
+    expect(unpaid.map(item => item.id)).toEqual(["space-100km", "max-q"]);
+    expect(unpaid.reduce((sum, item) => sum + item.reward, 0)).toBe(35_000);
+  });
+  it("does not pay an achievement twice", () => {
+    expect(getUnclaimedCareerAchievementRewards(["first-launch"], ["first-launch"])).toEqual([]);
+  });
+  it("ignores unknown or incomplete achievement IDs", () => {
+    expect(getUnclaimedCareerAchievementRewards(["not-a-real-achievement"], [])).toEqual([]);
   });
 });
