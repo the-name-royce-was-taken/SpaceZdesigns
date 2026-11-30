@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EARTH_ROTATION_RATE, EARTH_SPIN_AXIS, earthRotationAt, stabilityAssistCommand, FlightSimulator, type VehiclePhysics } from "../src/flight-physics";
+import { EARTH_ROTATION_RATE, EARTH_SPIN_AXIS, earthRotationAt, aerodynamicCenterOfPressureLever, stabilityAssistCommand, FlightSimulator, type VehiclePhysics } from "../src/flight-physics";
 const vehicle:VehiclePhysics={dryMassTonnes:2,fuelTonnes:.2,thrustKN:40,ispSeconds:300,referenceArea:.8,dragCoefficient:.5,liftSlope:2,inertia:1};
 const rotateByQuaternion=(q:{x:number;y:number;z:number;w:number},v:{x:number;y:number;z:number})=>{
  const p={x:q.y*v.z-q.z*v.y,y:q.z*v.x-q.x*v.z,z:q.x*v.y-q.y*v.x};
@@ -7,6 +7,11 @@ const rotateByQuaternion=(q:{x:number;y:number;z:number;w:number},v:{x:number;y:
  return{x:v.x+2*(q.w*p.x+cross.x),y:v.y+2*(q.w*p.y+cross.y),z:v.z+2*(q.w*p.z+cross.z)};
 };
 describe("fixed-step flight solver",()=>{
+ it("measures the aerodynamic CP from the same craft-local datum as the CG",()=>{
+  expect(aerodynamicCenterOfPressureLever(12,5)).toEqual({x:0,y:7,z:0});
+  // aeroDatumY is intentionally not part of this calculation: CP stations from
+  // ascentAeroTable already include the real builder-coordinate stage bases.
+ });
  it("holds the vehicle on the launch pad until thrust exceeds its weight",()=>{
   const sim=new FlightSimulator({...vehicle,spawnClearanceM:.5});sim.launch();
   for(let i=0;i<240;i++)sim.step(1/120,{throttle:.2,pitch:0});
