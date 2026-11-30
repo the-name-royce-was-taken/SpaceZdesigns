@@ -38,6 +38,8 @@ const dot=(a:Vector3,b:Vector3)=>a.x*b.x+a.y*b.y+a.z*b.z;
 const length=(a:Vector3)=>Math.hypot(a.x,a.y,a.z);
 const limitMagnitude=(a:Vector3,max:number):Vector3=>{const magnitude=length(a);return magnitude>max?scale(a,max/magnitude):a;};
 const unit=(a:Vector3):Vector3=>scale(a,1/Math.max(1e-12,length(a)));
+/** Aerodynamic normal force opposes the body-axis component transverse to the airflow. */
+export const aerodynamicNormalForceDirection=(forward:Vector3,flightDirection:Vector3):Vector3=>{const projected=sub(forward,scale(flightDirection,dot(forward,flightDirection)));return length(projected)>1e-8?scale(unit(projected),-1):{x:0,y:0,z:0};};
 const qmul=(a:Quaternion,b:Quaternion):Quaternion=>({x:a.w*b.x+a.x*b.w+a.y*b.z-a.z*b.y,y:a.w*b.y-a.x*b.z+a.y*b.w+a.z*b.x,z:a.w*b.z+a.x*b.y-a.y*b.x+a.z*b.w,w:a.w*b.w-a.x*b.x-a.y*b.y-a.z*b.z});
 const rotate=(q:Quaternion,v:Vector3):Vector3=>{const p=qmul(qmul(q,{x:v.x,y:v.y,z:v.z,w:0}),{x:-q.x,y:-q.y,z:-q.z,w:q.w});return{x:p.x,y:p.y,z:p.z};};
 const normalizeQ=(q:Quaternion):Quaternion=>{const n=Math.hypot(q.x,q.y,q.z,q.w)||1;return{x:q.x/n,y:q.y/n,z:q.z/n,w:q.w/n};};
@@ -69,7 +71,7 @@ export class FlightSimulator {
   const gimbalAngle=6*Math.PI/180,gimbalPitch=Math.max(-1,Math.min(1,input.pitch))*gimbalAngle,gimbalYaw=Math.max(-1,Math.min(1,input.yaw??0))*gimbalAngle,localThrustDirection=unit({x:Math.sin(gimbalYaw)*Math.cos(gimbalPitch),y:Math.cos(gimbalYaw)*Math.cos(gimbalPitch),z:-Math.sin(gimbalPitch)}),thrustForce=scale(rotate(s.orientation,localThrustDirection),thrust),cg=v.centerOfMassM??{x:0,y:0,z:0},engineMount=v.engineMountM??{x:0,y:-.55,z:0},engineLever=sub(engineMount,cg),engineGimbalTorque=rotate(s.orientation,cross(engineLever,scale(localThrustDirection,thrust)));
   const temperature=altitude<11000?288.15-.0065*Math.max(0,altitude):216.65,soundSpeed=Math.sqrt(1.4*287.05287*Math.max(150,temperature)),mach=speed/Math.max(1,soundSpeed),baseFirst=dot(forward,flightDirection)<0,dragCurve=v.aeroTable?(baseFirst?v.aeroTable.baseAxial:v.aeroTable.axial):undefined,dragCoefficient=dragCurve?atMach(v.aeroTable!,dragCurve,mach):v.dragCoefficient,liftSlope=v.aeroTable?(baseFirst?v.aeroTable.baseNormalSlope:atMach(v.aeroTable,v.aeroTable.normalSlope,mach)):v.liftSlope;
   const sideDrag=v.aeroTable?v.aeroTable.planformArea*v.aeroTable.crossflowEta*1.2*Math.sin(aoa)**2:0,dragMagnitude=q*(v.referenceArea*dragCoefficient+sideDrag),drag= speed>1?scale(flightDirection,-dragMagnitude):{x:0,y:0,z:0};
-  const liftAxis=sub(forward,scale(flightDirection,dot(forward,flightDirection))),liftDirection=length(liftAxis)>1e-8?unit(liftAxis):{x:0,y:0,z:0},liftMagnitude=q*v.referenceArea*liftSlope*Math.min(.7,aoa);
+  const liftDirection=aerodynamicNormalForceDirection(forward,flightDirection),liftMagnitude=q*v.referenceArea*liftSlope*Math.min(.7,aoa);
   const aero=add(drag,scale(liftDirection,liftMagnitude));
   const stages=(list:number[]|undefined,total:number)=>list?list.filter(n=>n>0&&n<=s.currentStage).length:total;
   const rcsTotal=v.rcsStages?.length??((v.rcsThrustKN??0)>0?1:0),rcsActive=stages(v.rcsStages,rcsTotal),rcsScale=rcsTotal?rcsActive/rcsTotal:0,rx=Math.max(-1,Math.min(1,input.translateX??0)),ry=Math.max(-1,Math.min(1,input.translateY??0)),rz=Math.max(-1,Math.min(1,input.translateZ??0)),rcsEnabled=(v.rcsThrustKN??0)>0&&s.rcsFuelTonnes>0&&rcsActive>0;
