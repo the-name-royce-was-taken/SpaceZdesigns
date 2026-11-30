@@ -597,3 +597,7 @@ body.tracking-map-open{overflow:hidden!important;overscroll-behavior:none}
  .tracking-tablet-overlay .tracking-3d-top{padding:8px}
  .tracking-tablet-overlay .tracking-3d-top>.panel-kicker{font-size:7px}
 }
+
+/* Clear, high-contrast selectable planet rings in the schematic navigation map. */
+.tracking-tablet-overlay .tracking-3d-top #close-tracking-tablet{min-height:34px;padding:8px 14px;border:1px solid rgba(255,157,125,.62);border-radius:7px;background:rgba(62,25,25,.94);color:#ffe0d5;font:800 9px var(--mono);letter-spacing:.12em;box-shadow:0 0 18px rgba(255,128,96,.14);cursor:pointer}
+.tracking-tablet-overlay .tracking-3d-top #close-tracking-tablet:hover{background:rgba(111,42,35,.96);border-color:#ffb49a;color:#fff}
