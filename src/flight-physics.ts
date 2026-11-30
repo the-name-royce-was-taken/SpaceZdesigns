@@ -40,6 +40,14 @@ const limitMagnitude=(a:Vector3,max:number):Vector3=>{const magnitude=length(a);
 const unit=(a:Vector3):Vector3=>scale(a,1/Math.max(1e-12,length(a)));
 /** Aerodynamic normal force opposes the body-axis component transverse to the airflow. */
 export const aerodynamicNormalForceDirection=(forward:Vector3,flightDirection:Vector3):Vector3=>{const projected=sub(forward,scale(flightDirection,dot(forward,flightDirection)));return length(projected)>1e-8?scale(unit(projected),-1):{x:0,y:0,z:0};};
+/** Keep a minimum share of commanded attitude torque when aerodynamic stability opposes steering. */
+export const preserveSteeringAuthority=(pilotTorque:Vector3,aeroMoment:Vector3):Vector3=>{
+  const magnitude=length(pilotTorque);
+  if(magnitude<1e-8)return aeroMoment;
+  const axis=scale(pilotTorque,1/magnitude),opposing=-dot(aeroMoment,axis);
+  if(opposing<=0)return aeroMoment;
+  return add(aeroMoment,scale(axis,Math.max(0,opposing-magnitude*.75)));
+};
 const qmul=(a:Quaternion,b:Quaternion):Quaternion=>({x:a.w*b.x+a.x*b.w+a.y*b.z-a.z*b.y,y:a.w*b.y-a.x*b.z+a.y*b.w+a.z*b.x,z:a.w*b.z+a.x*b.y-a.y*b.x+a.z*b.w,w:a.w*b.w-a.x*b.x-a.y*b.y-a.z*b.z});
 const rotate=(q:Quaternion,v:Vector3):Vector3=>{const p=qmul(qmul(q,{x:v.x,y:v.y,z:v.z,w:0}),{x:-q.x,y:-q.y,z:-q.z,w:q.w});return{x:p.x,y:p.y,z:p.z};};
 const normalizeQ=(q:Quaternion):Quaternion=>{const n=Math.hypot(q.x,q.y,q.z,q.w)||1;return{x:q.x/n,y:q.y/n,z:q.z/n,w:q.w/n};};
@@ -97,7 +105,7 @@ export class FlightSimulator {
   const wheelCount=v.reactionWheelStages?.length??((v.reactionWheelTorque??0)>0?1:0),wheelScale=wheelCount?stages(v.reactionWheelStages,wheelCount)/wheelCount:0,surfaceCount=v.controlSurfaceStages?.length??((v.controlSurfaceAuthority??0)>0?1:0),surfaceScale=surfaceCount?stages(v.controlSurfaceStages,surfaceCount)/surfaceCount:0;
   const rcsUse=rcsEnabled?Math.min(1,Math.hypot(rx,ry,rz)+Math.hypot(pitch,yaw,roll)*.35):0,rcsTorque=(v.rcsTorque??0)*rcsScale,torque=(v.reactionWheelTorque??0)*wheelScale,airTorque=(v.controlSurfaceAuthority??0)*surfaceScale*q*.00002;
   const cpStation=v.aeroTable?atMach(v.aeroTable,v.aeroTable.cpX,mach):0,aeroLever=rotate(s.orientation,aerodynamicCenterOfPressureLever(cpStation,cg.y)),aeroLiftForce=scale(liftDirection,liftMagnitude),aeroMoment=cross(aeroLever,aeroLiftForce);
-  const localTorque={x:pitch*(torque+rcsTorque+airTorque),y:roll*(torque+rcsTorque+airTorque),z:yaw*(torque+rcsTorque+airTorque)},worldTorque=add(add(rotate(s.orientation,localTorque),engineGimbalTorque),aeroMoment),inertia=Math.max(.01,v.inertia*mass);
+  const localTorque={x:pitch*(torque+rcsTorque+airTorque),y:roll*(torque+rcsTorque+airTorque),z:yaw*(torque+rcsTorque+airTorque)},pilotTorque=add(rotate(s.orientation,localTorque),engineGimbalTorque),steeredAeroMoment=preserveSteeringAuthority(pilotTorque,aeroMoment),worldTorque=add(pilotTorque,steeredAeroMoment),inertia=Math.max(.01,v.inertia*mass);
   if(onLaunchRail){s.angularVelocity={x:0,y:0,z:0};s.orientation=normalizeQ(qmul(earthRotationAt(s.elapsed+dt),EARTH_LAUNCH_ORIENTATION));}
   else{const releaseBlend=this.launchReleaseElapsed===null?1:Math.max(0,Math.min(1,(s.elapsed-this.launchReleaseElapsed+.5*dt)/.6));s.angularVelocity=add(s.angularVelocity,scale(worldTorque,dt*releaseBlend/inertia));s.angularVelocity=scale(s.angularVelocity,Math.exp(-1.25*dt));s.angularVelocity=limitMagnitude(s.angularVelocity,1.5);s.orientation=integrateOrientation(s.orientation,s.angularVelocity,dt);}
   if(rcsUse>0){const force=(v.rcsThrustKN??0)*1000*rcsScale,used=Math.min(s.rcsFuelTonnes,force/(RCS_ISP*G0)*rcsUse*dt/1000);s.rcsFuelTonnes-=used;}
