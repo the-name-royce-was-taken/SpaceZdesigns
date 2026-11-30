@@ -53,6 +53,12 @@ describe("career budget and part affordability", () => {
     expect(canAffordCareerPurchase(300_000, 230_000)).toBe(true);
     expect(canAffordCareerPurchase(230_000, 230_000)).toBe(true);
     expect(canAffordCareerPurchase(229_999, 230_000)).toBe(false);
+    expect(canAffordCareerPurchase(300_000, 175_000)).toBe(true);
+    expect(canAffordCareerPurchase(300_000, 350_000)).toBe(false);
+  });
+  it("rejects a combined multi-part purchase above the available budget", () => {
+    const twoLiquidEngines = 175_000 + 175_000;
+    expect(canAffordCareerPurchase(300_000, twoLiquidEngines)).toBe(false);
   });
   it("rejects invalid balances and costs", () => {
     expect(canAffordCareerPurchase(Number.NaN, 1)).toBe(false);
