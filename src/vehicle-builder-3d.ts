@@ -678,7 +678,6 @@ export function mountVehicleBuilder(host:HTMLElement,initial:BuildPart[],changed
   status.textContent=issues.length?"ASSEMBLY WARNING / CHECK CONNECTIONS":`${(kind==="engine"?engineDisplayName(additions[0]!):spec(kind).name).toUpperCase()} PLACED / AUTO-SNAPPED · ${additions.length}×`;
  }
  function snapMovedPartToNearbyNode(part:BuildPart,g:THREE.Group,axis?:string){
-  const previous={x:part.x,y:part.y,z:part.z,rx:part.rx,ry:part.ry,rz:part.rz,parentId:part.parentId,parentNode:part.parentNode,childNode:part.childNode};
   const aerodynamicKinds=new Set<PartKind>(["fin","wing","control","strake","airbrake"]);
   const hasAerodynamicContact=aerodynamicKinds.has(part.kind)||craft.some(candidate=>candidate.id!==part.id&&aerodynamicKinds.has(candidate.kind));
   const captureRadius=hasAerodynamicContact ? .42 : .24;
