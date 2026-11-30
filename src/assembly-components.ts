@@ -26,4 +26,33 @@ export function connectedPartComponents(parts:readonly BuildPart[],tolerance=.03
  for(let i=0;i<parts.length;i++){const p=parts[i]!;const pi=p.parentId?byId.get(p.parentId):undefined;if(pi!==undefined)join(i,pi);for(let j=0;j<i;j++)if(touching(p,parts[j]!,tolerance))join(i,j);}
  const groups=new Map<number,BuildPart[]>();parts.forEach((p,i)=>{const root=find(i),list=groups.get(root)??[];list.push(p);groups.set(root,list);});
  return [...groups.values()].map(group=>({parts:group,partIds:group.flatMap(p=>p.id?[p.id]:[]),commandable:group.some(p=>p.kind==="capsule"||p.kind==="remote-control")}));
+/** Fuel is shared only inside a physically connected section; stack and side decouplers are hard feed boundaries. */
+export interface FuelSupplyGroup { id:string; partIds:string[]; engineIds:string[]; tankIds:string[]; fuelTonnes:number; }
+export function fuelSupplyGroups(parts:readonly BuildPart[]):FuelSupplyGroup[]{
+ const isSeparator=(part:BuildPart)=>part.kind==="separator"||part.kind==="side-decoupler";
+ const eligible=parts.map((part,index)=>({part,index})).filter(({part})=>!isSeparator(part)&&part.kind!=="fuel-line");
+ const parent=eligible.map((_,i)=>i);
+ const find=(i:number):number=>parent[i]===i?i:(parent[i]=find(parent[i]!));
+ const join=(a:number,b:number)=>{const ra=find(a),rb=find(b);if(ra!==rb)parent[rb]=ra;};
+ const byId=new Map(eligible.flatMap((entry,i)=>entry.part.id?[[entry.part.id,i] as const]:[]));
+ for(let i=0;i<eligible.length;i++){
+  const {part}=eligible[i]!;
+  const parentIndex=part.parentId?byId.get(part.parentId):undefined;
+  if(parentIndex!==undefined)join(i,parentIndex);
+  for(let j=0;j<i;j++)if(touching(part,eligible[j]!.part,.035))join(i,j);
+ }
+ // Explicit fuel pipes are deliberate cross-feed connections, including across a decoupler.
+ for(const part of parts)if(part.kind==="fuel-line"){
+  const a=part.fuelLineStartId?byId.get(part.fuelLineStartId):undefined,b=part.fuelLineEndId?byId.get(part.fuelLineEndId):undefined;
+  if(a!==undefined&&b!==undefined)join(a,b);
+ }
+ const groups=new Map<number,BuildPart[]>();
+ eligible.forEach((entry,i)=>{const root=find(i),group=groups.get(root)??[];group.push(entry.part);groups.set(root,group);});
+ return [...groups.values()].filter(group=>group.some(part=>part.kind==="tank"||part.kind==="engine")).map((group,index)=>{
+  const ids=group.flatMap(part=>part.id?[part.id]:[]).sort();
+  const tanks=group.filter(part=>part.kind==="tank");
+  return{id:ids[0]??"fuel-group-"+index,partIds:ids,engineIds:group.filter(part=>part.kind==="engine").flatMap(part=>part.id?[part.id]:[]),tankIds:tanks.flatMap(part=>part.id?[part.id]:[]),fuelTonnes:0};
+ });
+}
+
 }
