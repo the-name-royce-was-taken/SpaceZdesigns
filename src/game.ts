@@ -411,38 +411,35 @@ function tracking(rootOverride?:HTMLElement){
  if(mapThrottle)mapThrottle.oninput=()=>{const flightThrottle=document.querySelector<HTMLInputElement>("#throttle");if(flightThrottle){flightThrottle.value=mapThrottle.value;flightThrottle.dispatchEvent(new Event("input"));}else currentThrottle=Number(mapThrottle.value)/100;root.querySelector<HTMLElement>("#map-throttle-value")!.textContent=mapThrottle.value+"%";};
  if(mapPitch)mapPitch.oninput=()=>{const flightPitch=document.querySelector<HTMLInputElement>("#pitch");if(flightPitch){flightPitch.value=mapPitch.value;flightPitch.dispatchEvent(new Event("input"));}else currentPitch=Number(mapPitch.value);root.querySelector<HTMLElement>("#map-pitch-value")!.textContent=mapPitch.value+"°";};
  const activeRocket=()=>[...rockets.entries()].find(([,entry])=>"id" in entry.mission&&entry.mission.id===activeFlightId)??[...rockets.entries()].find(([,entry])=>entry.mission.craftName===activeName&&!entry.mission.state.landed&&!entry.mission.state.crashed);const liveRocketEntry=activeRocket();
- const trajectoryMaterial=new THREE.MeshBasicMaterial({color:0xffcf78,transparent:true,opacity:.95,depthTest:false,depthWrite:false});
- let trajectoryLine=new THREE.Mesh(new THREE.BufferGeometry(),trajectoryMaterial);trajectoryLine.frustumCulled=false;trajectoryLine.renderOrder=6;system.add(trajectoryLine);
- let trajectoryJob=0,lastTrajectoryUpdate=0,lastMapRender=0,lastEphemerisUpdate=0;
+ const trajectoryMaterial=new THREE.LineBasicMaterial({color:0xffcf78,transparent:true,opacity:.98,depthTest:false,depthWrite:false});
+ const trajectoryLine=new THREE.Line(new THREE.BufferGeometry(),trajectoryMaterial);trajectoryLine.frustumCulled=false;trajectoryLine.renderOrder=6;system.add(trajectoryLine);
+ let lastMapRender=0,lastEphemerisUpdate=0;
  let liveEphemeris=ephemeris,liveBodiesById=new Map(liveEphemeris.map(body=>[body.id,body]));
  const predictRocketPath=()=>{
-  if(!sim||simWorldId!==w?.id||sim.state.landed||sim.state.crashed){trajectoryJob++;trajectoryLine.visible=false;return;}
-  // Build the preview incrementally so physics work never blocks a map frame.
-  // Keep the previous complete path visible until the replacement is ready.
-  const job=++trajectoryJob,predictor=new FlightSimulator(sim.vehicle,true);
+  if(!sim||simWorldId!==w?.id||sim.state.landed||sim.state.crashed){trajectoryLine.visible=false;return;}
+  // Start from this frame's exact live state and sample explicit future mission times.
+  // Each sample is stored in map-world XYZ; the final line joins those 3D points directly.
+  const predictor=new FlightSimulator(sim.vehicle,true);
   predictor.restoreState(structuredClone(sim.state));
-  const origin=earthPosition.clone(),points:THREE.Vector3[]=[];
-  const stepSeconds=.1,horizonSeconds=120,controls={throttle:currentThrottle,pitch:Math.max(-1,Math.min(1,currentPitch/30))};
-  const toMapPoint=()=>origin.clone().add(new THREE.Vector3(predictor.state.position.x,predictor.state.position.y,predictor.state.position.z).multiplyScalar(LOCAL_SCALE));
-  points.push(toMapPoint());
+  const origin=earthPosition.clone();
+  const futureTimes=[.5,1,1.5,2,3,4,5,7.5,10,12.5,15,20,25,30];
+  const points:THREE.Vector3[]=[origin.clone().add(new THREE.Vector3(predictor.state.position.x,predictor.state.position.y,predictor.state.position.z).multiplyScalar(LOCAL_SCALE))];
+  const controls={throttle:currentThrottle,pitch:Math.max(-1,Math.min(1,currentPitch/30))};
   let elapsed=0;
-  const buildChunk=()=>{
-   if(job!==trajectoryJob)return;
-   let steps=0;
-   while(elapsed<horizonSeconds&&!predictor.state.landed&&!predictor.state.crashed&&steps<32){
-    predictor.step(stepSeconds,controls);elapsed+=stepSeconds;steps++;points.push(toMapPoint());
+  for(const targetTime of futureTimes){
+   while(elapsed+1e-9<targetTime&&!predictor.state.landed&&!predictor.state.crashed){
+    const dt=Math.min(.1,targetTime-elapsed);
+    predictor.step(dt,controls);
+    elapsed+=dt;
    }
-   if(elapsed<horizonSeconds&&!predictor.state.landed&&!predictor.state.crashed){requestAnimationFrame(buildChunk);return;}
-   if(job!==trajectoryJob||points.length<2)return;
-   // Centripetal spline interpolation smooths the physics samples; TubeGeometry
-   // gives the prediction a visible 3D body instead of a one-pixel polyline.
-   const curve=new THREE.CatmullRomCurve3(points,false,"centripetal");
-   const segments=Math.max(240,Math.min(1800,points.length*2));
-   const radius=Math.max(markerSize(points[0])*.035,1e-12);
-   const geometry=new THREE.TubeGeometry(curve,segments,radius,6,false);
-   trajectoryLine.geometry.dispose();trajectoryLine.geometry=geometry;trajectoryLine.visible=true;
-  };
-  buildChunk();
+   if(predictor.state.landed||predictor.state.crashed)break;
+   points.push(origin.clone().add(new THREE.Vector3(predictor.state.position.x,predictor.state.position.y,predictor.state.position.z).multiplyScalar(LOCAL_SCALE)));
+  }
+  if(points.length<2){trajectoryLine.visible=false;return;}
+  const geometry=new THREE.BufferGeometry().setFromPoints(points);
+  trajectoryLine.geometry.dispose();
+  trajectoryLine.geometry=geometry;
+  trajectoryLine.visible=true;
  };
 
  const updateCamera=()=>{camera.position.set(targetPoint.x+Math.sin(rotY)*Math.cos(rotX)*distance,targetPoint.y+Math.sin(rotX)*distance,targetPoint.z+Math.cos(rotY)*Math.cos(rotX)*distance);camera.lookAt(targetPoint);};updateCamera();
