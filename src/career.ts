@@ -72,6 +72,11 @@ export function getUnclaimedCareerAchievementRewards(completed: readonly string[
 }
 
 /** True only when a finite, non-negative purchase can be covered by the available balance. */
+export function getCareerBudget(creditedAchievementIds: readonly string[]): number {
+  const credited = new Set(creditedAchievementIds);
+  return CAREER_STARTING_CREDITS + CAREER_ACHIEVEMENTS.reduce((total, achievement) => total + (credited.has(achievement.id) ? achievement.reward : 0), 0);
+}
+
 export function canAffordCareerPurchase(balance: number, cost: number): boolean {
   return Number.isFinite(balance) && Number.isFinite(cost) && balance >= 0 && cost >= 0 && balance >= cost;
 }
