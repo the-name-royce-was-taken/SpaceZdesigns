@@ -46,24 +46,24 @@ describe("career achievement reward reconciliation", () => {
 });
 
 describe("career budget and part affordability", () => {
-  it("starts new career saves with 300,000 credits", () => {
-    expect(CAREER_STARTING_CREDITS).toBe(300_000);
+  it("starts new career saves with 500,000 credits", () => {
+    expect(CAREER_STARTING_CREDITS).toBe(500_000);
   });
   it("sets the career budget to starting credits plus each credited achievement once", () => {
-    expect(getCareerBudget([])).toBe(300_000);
-    expect(getCareerBudget(["first-launch", "space-100km"])).toBe(330_000);
-    expect(getCareerBudget(["first-launch", "first-launch"])).toBe(305_000);
+    expect(getCareerBudget([])).toBe(500_000);
+    expect(getCareerBudget(["first-launch", "space-100km"])).toBe(530_000);
+    expect(getCareerBudget(["first-launch", "first-launch"])).toBe(505_000);
   });
   it("allows a part only when the budget covers the full craft cost", () => {
-    expect(canAffordCareerPurchase(300_000, 230_000)).toBe(true);
+    expect(canAffordCareerPurchase(500_000, 230_000)).toBe(true);
     expect(canAffordCareerPurchase(230_000, 230_000)).toBe(true);
     expect(canAffordCareerPurchase(229_999, 230_000)).toBe(false);
-    expect(canAffordCareerPurchase(300_000, 175_000)).toBe(true);
-    expect(canAffordCareerPurchase(300_000, 350_000)).toBe(false);
+    expect(canAffordCareerPurchase(500_000, 175_000)).toBe(true);
+    expect(canAffordCareerPurchase(500_000, 550_000)).toBe(false);
   });
   it("rejects a combined multi-part purchase above the available budget", () => {
-    const twoLiquidEngines = 175_000 + 175_000;
-    expect(canAffordCareerPurchase(300_000, twoLiquidEngines)).toBe(false);
+    const threeLiquidEngines = 175_000 + 175_000 + 175_000;
+    expect(canAffordCareerPurchase(500_000, threeLiquidEngines)).toBe(false);
   });
   it("rejects invalid balances and costs", () => {
     expect(canAffordCareerPurchase(Number.NaN, 1)).toBe(false);
