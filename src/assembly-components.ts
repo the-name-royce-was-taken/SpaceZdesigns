@@ -27,6 +27,7 @@ export function connectedPartComponents(parts:readonly BuildPart[],tolerance=.03
  for(let i=0;i<parts.length;i++){const p=parts[i]!;const pi=p.parentId?byId.get(p.parentId):undefined;if(pi!==undefined)join(i,pi);for(let j=0;j<i;j++)if(partsTouching(p,parts[j]!,tolerance))join(i,j);}
  const groups=new Map<number,BuildPart[]>();parts.forEach((p,i)=>{const root=find(i),list=groups.get(root)??[];list.push(p);groups.set(root,list);});
  return [...groups.values()].map(group=>({parts:group,partIds:group.flatMap(p=>p.id?[p.id]:[]),commandable:group.some(p=>p.kind==="capsule"||p.kind==="remote-control")}));
+}
 /** Fuel is shared only inside a physically connected section; stack and side decouplers are hard feed boundaries. */
 export interface FuelSupplyGroup { id:string; partIds:string[]; engineIds:string[]; tankIds:string[]; engineParts:BuildPart[]; tankParts:BuildPart[]; fuelTonnes:number; }
 export function fuelSupplyGroups(parts:readonly BuildPart[]):FuelSupplyGroup[]{
@@ -54,6 +55,4 @@ export function fuelSupplyGroups(parts:readonly BuildPart[]):FuelSupplyGroup[]{
   const tanks=group.filter(part=>part.kind==="tank");
   return{id:ids[0]??"fuel-group-"+index,partIds:ids,engineIds:group.filter(part=>part.kind==="engine").flatMap(part=>part.id?[part.id]:[]),tankIds:tanks.flatMap(part=>part.id?[part.id]:[]),engineParts:group.filter(part=>part.kind==="engine"),tankParts:tanks,fuelTonnes:tanks.reduce((sum,tank)=>sum+tankFuelCapacity(tank),0)/1000};
  });
-}
-
 }
