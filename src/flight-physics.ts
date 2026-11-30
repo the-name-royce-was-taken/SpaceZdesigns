@@ -46,7 +46,7 @@ export const preserveSteeringAuthority=(pilotTorque:Vector3,aeroMoment:Vector3):
   if(magnitude<1e-8)return aeroMoment;
   const axis=scale(pilotTorque,1/magnitude),opposing=-dot(aeroMoment,axis);
   if(opposing<=0)return aeroMoment;
-  return add(aeroMoment,scale(axis,Math.min(opposing,magnitude*.75)));
+  return add(aeroMoment,scale(axis,Math.max(0,opposing-magnitude*.75)));
 };
 const qmul=(a:Quaternion,b:Quaternion):Quaternion=>({x:a.w*b.x+a.x*b.w+a.y*b.z-a.z*b.y,y:a.w*b.y-a.x*b.z+a.y*b.w+a.z*b.x,z:a.w*b.z+a.x*b.y-a.y*b.x+a.z*b.w,w:a.w*b.w-a.x*b.x-a.y*b.y-a.z*b.z});
 const rotate=(q:Quaternion,v:Vector3):Vector3=>{const p=qmul(qmul(q,{x:v.x,y:v.y,z:v.z,w:0}),{x:-q.x,y:-q.y,z:-q.z,w:q.w});return{x:p.x,y:p.y,z:p.z};};
