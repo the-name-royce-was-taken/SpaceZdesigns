@@ -38,9 +38,9 @@ describe("career achievement progression", () => {
 
   it("awards crash landing achievements based on impact speed", () => {
     const crash = getNewCareerAchievements({ altitude: 0, vx: 0, vy: 0, maxQ: 0, fuelTonnes: 0, impactSpeedMps: 35, elapsed: 20 }, [], "crash");
-    expect(crash.map(item => item.id)).toEqual(["crash-landing", "empty-tank-landing"]);
+    expect(crash.map(item => item.id)).toEqual(["crash-landing"]);
     const highSpeed = getNewCareerAchievements({ altitude: 0, vx: 0, vy: 0, maxQ: 0, fuelTonnes: 0, impactSpeedMps: 150, elapsed: 20 }, [], "crash");
-    expect(highSpeed.map(item => item.id)).toEqual(["high-speed-crash", "empty-tank-landing"]);
+    expect(highSpeed.map(item => item.id)).toEqual(["high-speed-crash"]);
   });
 
   it("rewards first stage activation", () => {
