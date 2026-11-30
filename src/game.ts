@@ -8,7 +8,7 @@ import { selectActiveCraft } from "./craft-selection";
 import { EARTH_LAUNCH_ORIENTATION, EARTH_ROTATION_RATE, EARTH_SPIN_AXIS, earthRotationAt, FlightSimulator, type FlightState, type VehiclePhysics } from "./flight-physics";
 import { FLIGHT_CAMERA_INITIAL_DISTANCE_METRES, FLIGHT_CAMERA_MAX_DISTANCE_METRES, FLIGHT_CAMERA_MIN_DISTANCE_METRES, flightCameraDistance } from "./flight-camera";
 import { listActivationGroups, normalizeActivationAssignments, partActivationGroup } from "./activation";
-import { CAREER_ACHIEVEMENTS, canAffordCareerPurchase, getCareerBudget, getNewCareerAchievements, getUnclaimedCareerAchievementRewards, type CareerEvent } from "./career";
+import { CAREER_ACHIEVEMENTS, CAREER_STARTING_CREDITS, canAffordCareerPurchase, getCareerBudget, getNewCareerAchievements, getUnclaimedCareerAchievementRewards, type CareerEvent } from "./career";
 import { formatDuration } from "./orbital";
 import { removeCrashedFlightSaves } from "./flight-history";
 import { connectedPartComponents } from "./assembly-components";
@@ -136,6 +136,7 @@ function purchaseCareerParts(parts:BuildPart[]){const w=world();if(!w||w.mode!==
 function nav(v:string){host.navigate(v)}
 export function renderGameScreen(name:string){if(name!=="hangar"){builder?.dispose();builder=null}if(name!=="flight"){if(name!=="tracking"){if(simWorldId===world()?.id&&sim&&!sim.state.crashed){if(!sim.state.landed)persistFlight(currentThrottle,currentPitch);sim=null;simWorldId=null;activeFlightId=null;}else if(simWorldId!==world()?.id){sim=null;simWorldId=null;activeFlightId=null;}}else if(sim&&simWorldId===world()?.id&&!sim.state.landed&&!sim.state.crashed){persistFlight(currentThrottle,currentPitch);}disposeFlightScene();}if(name!=="tracking")disposeTrackingScene();if(name==="home"||name==="worlds"||name==="settings")return;if(!world()){host.toast("Create or load a world first.","error");return}if(name==="hangar"){load();hangar()}if(name==="flight"){load();launchpad()}if(name==="tracking")tracking()}
 function hangar(){
+ const careerWorld=world();if(careerWorld?.mode==="career"){const completed=new Set(careerWorld.state.achievements??[]);const AT=CAREER_ACHIEVEMENTS.reduce((total,achievement)=>total+(completed.has(achievement.id)?achievement.reward:0),0);careerWorld.state.credits=CAREER_STARTING_CREDITS+AT;careerWorld.updatedAt=new Date().toISOString();void host.setWorld(careerWorld).catch(error=>host.toast(error instanceof Error?error.message:"Could not refresh career budget.", "error"));}
  builder?.dispose();const root=$("#hangar-content"),m=metrics();
  root.innerHTML=`<div class="immersive-toolbar"><button class="text-button" data-action="return-world">← WORLD SPACE CENTER</button><span class="panel-kicker">VEHICLE ASSEMBLY BUILDING / VAB-01</span><span class="live-tag">EDITOR READY</span></div>
  <section class="game-panel builder-panel vab-full-panel"><div class="game-panel-head"><div><span class="panel-kicker">CONSTRUCTION BAY / FULL-SCREEN EDITOR</span><h3>VEHICLE ASSEMBLY</h3></div><span class="live-tag">SNAP BUILD ACTIVE</span></div>
