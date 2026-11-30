@@ -285,6 +285,25 @@ function makeRocket(parts:BuildPart[]=craft.parts):THREE.Group{
    leg.rotation.z=-.22;
    const wheel=add(new THREE.CylinderGeometry(.2,.2,.12,24),mat(0x273542,.12),(p.x??0)+.3,y-.28,p.z??0);
    wheel.rotation.z=Math.PI/2;
+  }else if(p.kind==="strut"){
+   add(new THREE.BoxGeometry(.1,1,.1),mat(0xb7a88d,.62),p.x??0,y,p.z??0);
+  }else if(p.kind==="structural-beam"){
+   const bays=Math.max(1,Math.min(12,Math.round(p.structuralLength??3))),bayLength=.4,half=bays*bayLength/2,rail=.105,tube=.022;
+   const steel=mat(0xaab8c2,.72),brace=mat(0x687d8d,.68);
+   const bar=(start:THREE.Vector3,end:THREE.Vector3,radius:number,material:THREE.Material)=>{const delta=end.clone().sub(start),center=start.clone().add(end).multiplyScalar(.5),mesh=add(new THREE.CylinderGeometry(radius,radius,delta.length(),8),material,(p.x??0)+center.x,y+center.y,(p.z??0)+center.z);mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),delta.normalize());};
+   for(const x of [-rail,rail])for(const z of [-rail,rail])bar(new THREE.Vector3(x,-half,z),new THREE.Vector3(x,half,z),tube,steel);
+   for(let bay=0;bay<=bays;bay++){const level=-half+bay*bayLength;for(const x of [-rail,rail])bar(new THREE.Vector3(x,level,-rail),new THREE.Vector3(x,level,rail),tube,steel);for(const z of [-rail,rail])bar(new THREE.Vector3(-rail,level,z),new THREE.Vector3(rail,level,z),tube,steel);}
+   for(let bay=0;bay<bays;bay++){const y0=-half+bay*bayLength,y1=y0+bayLength;for(const z of [-rail,rail]){bar(new THREE.Vector3(-rail,y0,z),new THREE.Vector3(rail,y1,z),tube,brace);bar(new THREE.Vector3(rail,y0,z),new THREE.Vector3(-rail,y1,z),tube,brace);}for(const x of [-rail,rail]){bar(new THREE.Vector3(x,y0,-rail),new THREE.Vector3(x,y1,rail),tube,brace);bar(new THREE.Vector3(x,y0,rail),new THREE.Vector3(x,y1,-rail),tube,brace);}}
+   for(const level of [-half,half])add(new THREE.BoxGeometry(.25,.035,.25),steel,p.x??0,y+level,p.z??0);
+  }else if(p.kind==="structural-angle"){
+   const steel=mat(0xd0a66d,.7);
+   add(new THREE.BoxGeometry(.2,.2,.2),steel,p.x??0,y,p.z??0);
+   add(new THREE.BoxGeometry(.16,.32,.16),steel,p.x??0,y+.22,p.z??0);
+   add(new THREE.BoxGeometry(.32,.16,.16),steel,(p.x??0)+.22,y,p.z??0);
+  }else if(p.kind==="structural-hub"){
+   const steel=mat(0xc0ccd4,.72),dark=mat(0x607789,.68);
+   add(new THREE.BoxGeometry(.22,.22,.22),steel,p.x??0,y,p.z??0);
+   for(const [x,yOffset,z,axis] of [[0,.16,0,"y"],[0,-.16,0,"y"],[.16,0,0,"x"],[-.16,0,0,"x"],[0,0,.16,"z"],[0,0,-.16,"z"]] as [number,number,number,string][]){const socket=add(new THREE.CylinderGeometry(.09,.09,.12,8),dark,(p.x??0)+x,y+yOffset,(p.z??0)+z);if(axis==="x")socket.rotation.z=Math.PI/2;else if(axis==="z")socket.rotation.x=Math.PI/2;}
   }else{
    add(new THREE.BoxGeometry(.5,.3,.5),mat(p.kind==="battery"?0x879b78:0x9caeba,.45),p.x??0,y,p.z??0);
   }
