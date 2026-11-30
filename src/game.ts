@@ -508,7 +508,7 @@ function tracking(rootOverride?:HTMLElement){
  if(mapPitch)mapPitch.oninput=()=>{currentPitch=Number(mapPitch.value);root.querySelector<HTMLElement>("#map-pitch-value")!.textContent=mapPitch.value+"°";};
  const activeRocket=()=>[...rockets.entries()].find(([,entry])=>"id" in entry.mission&&entry.mission.id===activeFlightId)??[...rockets.entries()].find(([,entry])=>entry.mission.craftName===activeName&&!entry.mission.state.landed&&!entry.mission.state.crashed);
  const trajectoryLine=new THREE.Line(new THREE.BufferGeometry(),new THREE.LineBasicMaterial({color:0xffcf78,transparent:true,opacity:.9}));trajectoryLine.frustumCulled=false;system.add(trajectoryLine);
- let lastTrajectoryUpdate=0,lastTrackingPersist=performance.now(),trackingLastFrame=performance.now();
+ let lastTrajectoryUpdate=0;
  const predictRocketPath=()=>{
   if(!sim||simWorldId!==w?.id||sim.state.landed||sim.state.crashed){trajectoryLine.visible=false;return;}
   const state=sim.state,position=new THREE.Vector3(state.position.x,state.position.y,state.position.z),velocity=new THREE.Vector3(state.velocity.x,state.velocity.y,state.velocity.z),orientation=new THREE.Quaternion(state.orientation.x,state.orientation.y,state.orientation.z,state.orientation.w);
@@ -540,7 +540,7 @@ function tracking(rootOverride?:HTMLElement){
  const resize=()=>{const width=canvas.clientWidth,height=canvas.clientHeight;if(!width||!height)return;renderer.setSize(width,height,false);camera.aspect=width/height;camera.updateProjectionMatrix();};trackingResizeObserver=new ResizeObserver(resize);trackingResizeObserver.observe(canvas);
  canvas.addEventListener("pointerdown",event=>{dragging=true;lastX=event.clientX;lastY=event.clientY;canvas.setPointerCapture(event.pointerId);});
  canvas.addEventListener("pointermove",event=>{if(!dragging)return;rotY-=(event.clientX-lastX)*.006;rotX=Math.max(-1.4,Math.min(1.4,rotX+(event.clientY-lastY)*.006));lastX=event.clientX;lastY=event.clientY;updateCamera();});
- canvas.addEventListener("pointerup",event=>{if(!dragging)return;dragging=false;const rect=canvas.getBoundingClientRect();pointer.x=((event.clientX-rect.left)/rect.width)*2-1;pointer.y=-((event.clientY-rect.top)/rect.height)*2+1;raycaster.setFromCamera(pointer,camera);const hits=raycaster.intersectObjects([...planetMeshes.values(),...markerObjects.values()]);const hit=hits[0]?.object;if(hit){const bodyName=hit.userData.bodyName as string|undefined,rocketId=hit.userData.rocketId as string|undefined;if(bodyName)selectBody(bodyName);else if(rocketId)selectRocket(rocketId);}});
+ canvas.addEventListener("pointerup",event=>{if(!dragging)return;dragging=false;const rect=canvas.getBoundingClientRect();pointer.x=((event.clientX-rect.left)/rect.width)*2-1;pointer.y=-((event.clientY-rect.top)/rect.height)*2+1;raycaster.setFromCamera(pointer,camera);const hits=raycaster.intersectObjects([...planetMeshes.values(),...[...rockets.values()].map(entry=>entry.sprite)]);const hit=hits[0]?.object;if(hit){const bodyName=hit.userData.bodyName as string|undefined,rocketId=hit.userData.rocketId as string|undefined;if(bodyName)selectBody(bodyName);else if(rocketId)selectRocket(rocketId);}});
  canvas.addEventListener("pointercancel",()=>{dragging=false;});canvas.addEventListener("wheel",event=>{event.preventDefault();distance=Math.max(1e-10,Math.min(10000,distance*Math.exp(event.deltaY*.001)));updateCamera();},{passive:false});
  const mapStage=canvas.closest(".tracking-3d-stage");mapStage?.addEventListener("wheel",event=>event.preventDefault(),{passive:false});
  $("#body-detail",root).innerHTML='<div><span class="panel-kicker">TRACKING STANDBY</span><h3>No body tracked</h3><p>Click a planet or moon model in the 3D view to move the camera and inspect it. The system remains in overview until you choose one.</p></div>';
@@ -550,7 +550,6 @@ function tracking(rootOverride?:HTMLElement){
   if(sim&&simWorldId===w?.id&&!sim.state.landed&&!sim.state.crashed){
     const state=sim.state,active=activeRocket();
    if(active){active[1].mission.state=structuredClone(state);if("status" in active[1].mission)active[1].mission.status=state.landed?"landed":"in-flight";active[1].sprite.position.copy(rocketPosition(state));const vehicle=vehicleMeshes.get(active[0]);if(vehicle){vehicle.position.copy(active[1].sprite.position);vehicle.quaternion.set(state.orientation.x,state.orientation.y,state.orientation.z,state.orientation.w);}}
-   if(now-lastTrackingPersist>2500){persistFlight(currentThrottle,currentPitch);lastTrackingPersist=now;}
    if(now-lastTrajectoryUpdate>100){predictRocketPath();lastTrajectoryUpdate=now;}
   }else trajectoryLine.visible=false;
   for(const {sprite} of rockets.values())sprite.scale.setScalar(rocketTrackingMarkerSize(distance));for(const sprite of bodyMarkers.values())sprite.scale.setScalar(markerSize());renderer.render(scene,camera);trackingFrame=requestAnimationFrame(animate);};trackingFrame=requestAnimationFrame(animate);
