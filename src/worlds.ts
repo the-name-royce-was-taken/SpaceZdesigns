@@ -18,6 +18,7 @@ export interface WorldState {
   achievements?: string[];
   achievementRewardsClaimed?: string[];
   purchasedParts?: string[];
+  careerBudgetInitialized?: boolean;
 }
 
 export interface WorldRecord {
@@ -68,7 +69,8 @@ function defaultState(mode: GameMode): WorldState {
     research: [],
     achievements: [],
     achievementRewardsClaimed: [],
-    purchasedParts: []
+    purchasedParts: [],
+    careerBudgetInitialized: mode === "career"
   };
 }
 
@@ -104,7 +106,8 @@ function validateWorld(value: unknown): value is WorldRecord {
     && (state.blueprints === undefined || Array.isArray(state.blueprints))
     && (state.achievements === undefined || (Array.isArray(state.achievements) && state.achievements.every((item) => typeof item === "string")))
     && (state.achievementRewardsClaimed === undefined || (Array.isArray(state.achievementRewardsClaimed) && state.achievementRewardsClaimed.every((item) => typeof item === "string")))
-    && (state.purchasedParts === undefined || (Array.isArray(state.purchasedParts) && state.purchasedParts.every((item) => typeof item === "string")));
+    && (state.purchasedParts === undefined || (Array.isArray(state.purchasedParts) && state.purchasedParts.every((item) => typeof item === "string")))
+    && (state.careerBudgetInitialized === undefined || typeof state.careerBudgetInitialized === "boolean");
 }
 
 function requestToPromise<T>(request: IDBRequest<T>): Promise<T> {
