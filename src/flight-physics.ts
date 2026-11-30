@@ -35,6 +35,8 @@ const cross=(a:Vector3,b:Vector3):Vector3=>({x:a.y*b.z-a.z*b.y,y:a.z*b.x-a.x*b.z
 const add=(a:Vector3,b:Vector3):Vector3=>({x:a.x+b.x,y:a.y+b.y,z:a.z+b.z});
 const sub=(a:Vector3,b:Vector3):Vector3=>({x:a.x-b.x,y:a.y-b.y,z:a.z-b.z});
 const scale=(a:Vector3,k:number):Vector3=>({x:a.x*k,y:a.y*k,z:a.z*k});
+/** Reduce free weathercocking torque so released steering returns progressively rather than overpowering the craft. */
+export const aerodynamicRestoringMoment=(moment:Vector3,authority=.32):Vector3=>scale(moment,Math.max(0,Math.min(1,authority)));
 const dot=(a:Vector3,b:Vector3)=>a.x*b.x+a.y*b.y+a.z*b.z;
 const length=(a:Vector3)=>Math.hypot(a.x,a.y,a.z);
 const limitMagnitude=(a:Vector3,max:number):Vector3=>{const magnitude=length(a);return magnitude>max?scale(a,max/magnitude):a;};
@@ -120,7 +122,7 @@ export class FlightSimulator {
   const pitch=Math.max(-1,Math.min(1,input.pitch)),yaw=Math.max(-1,Math.min(1,input.yaw??0)),roll=Math.max(-1,Math.min(1,input.roll??0));
   const wheelCount=v.reactionWheelStages?.length??((v.reactionWheelTorque??0)>0?1:0),wheelScale=wheelCount?stages(v.reactionWheelStages,wheelCount)/wheelCount:0,surfaceCount=v.controlSurfaceStages?.length??((v.controlSurfaceAuthority??0)>0?1:0),surfaceScale=surfaceCount?stages(v.controlSurfaceStages,surfaceCount)/surfaceCount:0;
   const rcsUse=rcsEnabled?Math.min(1,Math.hypot(rx,ry,rz)+Math.hypot(pitch,yaw,roll)*.35):0,rcsTorque=(v.rcsTorque??0)*rcsScale,torque=(v.reactionWheelTorque??0)*wheelScale,airTorque=(v.controlSurfaceAuthority??0)*surfaceScale*q*.00002;
-  const cpStation=v.aeroTable?atMach(v.aeroTable,v.aeroTable.cpX,mach):0,aeroLever=rotate(s.orientation,aerodynamicCenterOfPressureLever(cpStation,cg.y)),aeroLiftForce=scale(liftDirection,liftMagnitude),aeroMoment=scale(cross(aeroLever,aeroLiftForce),.32);
+  const cpStation=v.aeroTable?atMach(v.aeroTable,v.aeroTable.cpX,mach):0,aeroLever=rotate(s.orientation,aerodynamicCenterOfPressureLever(cpStation,cg.y)),aeroLiftForce=scale(liftDirection,liftMagnitude),aeroMoment=aerodynamicRestoringMoment(cross(aeroLever,aeroLiftForce));
   const localTorque={x:pitch*(torque+rcsTorque+airTorque),y:roll*(torque+rcsTorque+airTorque),z:yaw*(torque+rcsTorque+airTorque)},pilotTorque=add(rotate(s.orientation,localTorque),engineGimbalTorque),steeredAeroMoment=preserveSteeringAuthority(pilotTorque,aeroMoment),worldTorque=add(pilotTorque,steeredAeroMoment),inertia=Math.max(.01,v.inertia*mass);
   if(onLaunchRail){s.angularVelocity={x:0,y:0,z:0};s.orientation=normalizeQ(qmul(earthRotationAt(s.elapsed+dt),EARTH_LAUNCH_ORIENTATION));}
   else{const releaseBlend=this.launchReleaseElapsed===null?1:Math.max(0,Math.min(1,(s.elapsed-this.launchReleaseElapsed+.5*dt)/.6));s.angularVelocity=add(s.angularVelocity,scale(worldTorque,dt*releaseBlend/inertia));s.angularVelocity=scale(s.angularVelocity,Math.exp(-1.25*dt));s.angularVelocity=limitMagnitude(s.angularVelocity,1.5);s.orientation=integrateOrientation(s.orientation,s.angularVelocity,dt);}
