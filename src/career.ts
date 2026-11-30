@@ -67,8 +67,8 @@ export function getNewCareerAchievements(
   if (state.altitude >= 10_000_000) candidates.add("deep-space");
   if (speed >= 250) candidates.add("speed-250ms");
   if (speed >= 500) candidates.add("speed-500ms");
-  if (state.elapsed >= 60) candidates.add("flight-60s");
-  if (state.elapsed >= 300) candidates.add("flight-5min");
+  if ((state.elapsed ?? 0) >= 60) candidates.add("flight-60s");
+  if ((state.elapsed ?? 0) >= 300) candidates.add("flight-5min");
   if (speed >= 1_000) candidates.add("speed-1kms");
   if (speed >= 3_000) candidates.add("speed-3kms");
   if (state.maxQ >= 30_000) candidates.add("max-q");
@@ -80,7 +80,7 @@ export function getNewCareerAchievements(
     const impactSpeed = state.impactSpeedMps ?? Math.hypot(state.vx, state.vy);
     if (impactSpeed <= 2) candidates.add("gentle-landing");
     if (impactSpeed >= 5 && impactSpeed <= 10) candidates.add("rough-landing");
-    if (state.fuelTonnes > 0) candidates.add("fuel-saver");
+    if ((state.fuelTonnes ?? 0) > 0) candidates.add("fuel-saver");
     else candidates.add("empty-tank-landing");
     if (has("space-100km")) candidates.add("space-landing");
   }
