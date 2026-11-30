@@ -577,7 +577,7 @@ export function mountVehicleBuilder(host:HTMLElement,initial:BuildPart[],changed
    const candidate=craft.find(item=>item.id===other.userData.partId);
    if(!candidate||candidate.kind==="fuel-line"||candidate.id===part.id)continue;
    const otherBounds=new THREE.Box3().setFromObject(other);
-   if(!bounds.intersectsBox(otherBounds))continue;
+   if(!bounds.intersectsBox(otherBounds)&&!partsTouching(part,candidate,.035))continue;
    const distance=center.distanceTo(otherBounds.getCenter(new THREE.Vector3()));
    if(distance<bestDistance){best=candidate;bestDistance=distance;}
   }
