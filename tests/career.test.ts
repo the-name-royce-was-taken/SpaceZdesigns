@@ -7,7 +7,7 @@ describe("career achievement progression", () => {
     expect(launch.map(item => item.id)).toEqual(["first-launch"]);
     const ascent = getNewCareerAchievements({ altitude: 120_000, vx: 0, vy: 900, maxQ: 31_000 }, ["first-launch"]);
     expect(ascent.map(item => item.id)).toEqual([
-      "altitude-1km", "altitude-10km", "altitude-50km", "space-100km", "max-q"
+      "altitude-1km", "altitude-5km", "altitude-25km", "speed-250ms", "speed-500ms", "altitude-10km", "altitude-50km", "space-100km", "max-q"
     ]);
     expect(getNewCareerAchievements({ altitude: 120_000, vx: 0, vy: 900, maxQ: 31_000 }, ["first-launch", ...ascent.map(item => item.id)])).toEqual([]);
   });
@@ -20,10 +20,27 @@ describe("career achievement progression", () => {
   });
 
   it("recognizes reentry and a safe return after spaceflight", () => {
-    const reentry = getNewCareerAchievements({ altitude: 70_000, vx: 400, vy: -200, maxQ: 0 }, ["first-launch", "altitude-1km", "altitude-10km", "altitude-50km", "space-100km"]);
+    const reentry = getNewCareerAchievements({ altitude: 70_000, vx: 0, vy: -1, maxQ: 0, fuelTonnes: 1, impactSpeedMps: 0, elapsed: 0 }, ["first-launch", "altitude-1km", "altitude-5km", "altitude-25km", "altitude-10km", "altitude-50km", "space-100km"]);
     expect(reentry.map(item => item.id)).toEqual(["reentry"]);
-    const landing = getNewCareerAchievements({ altitude: 0, vx: 0, vy: 0, maxQ: 0 }, ["space-100km", "reentry"], "landing");
-    expect(landing.map(item => item.id)).toEqual(["first-landing", "space-landing"]);
+    const landing = getNewCareerAchievements({ altitude: 0, vx: 0, vy: 0, maxQ: 0, fuelTonnes: 1, impactSpeedMps: 1, elapsed: 0 }, ["space-100km", "reentry"], "landing");
+    expect(landing.map(item => item.id)).toEqual(["first-landing", "gentle-landing", "fuel-saver", "space-landing"]);
+  });
+
+  it("awards simple altitude, speed, and flight-time milestones", () => {
+    const earned = getNewCareerAchievements({ altitude: 25_000, vx: 500, vy: 0, maxQ: 0, fuelTonnes: 1, impactSpeedMps: 0, elapsed: 300 }, []);
+    expect(earned.map(item => item.id)).toEqual(["first-launch", "altitude-1km", "altitude-5km", "altitude-25km", "speed-250ms", "speed-500ms", "flight-60s", "flight-5min", "altitude-10km"]);
+  });
+
+  it("distinguishes rough landings, safe landings, and running out of fuel", () => {
+    const rough = getNewCareerAchievements({ altitude: 0, vx: 0, vy: 0, maxQ: 0, fuelTonnes: 0, impactSpeedMps: 7, elapsed: 80 }, [], "landing");
+    expect(rough.map(item => item.id)).toEqual(["flight-60s", "first-landing", "rough-landing", "empty-tank-landing"]);
+  });
+
+  it("awards crash landing achievements based on impact speed", () => {
+    const crash = getNewCareerAchievements({ altitude: 0, vx: 0, vy: 0, maxQ: 0, fuelTonnes: 0, impactSpeedMps: 35, elapsed: 20 }, [], "crash");
+    expect(crash.map(item => item.id)).toEqual(["crash-landing"]);
+    const highSpeed = getNewCareerAchievements({ altitude: 0, vx: 0, vy: 0, maxQ: 0, fuelTonnes: 0, impactSpeedMps: 150, elapsed: 20 }, [], "crash");
+    expect(highSpeed.map(item => item.id)).toEqual(["high-speed-crash"]);
   });
 
   it("rewards first stage activation", () => {
