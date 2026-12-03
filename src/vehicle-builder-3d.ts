@@ -311,7 +311,7 @@ export function createBuildPartModel(p:BuildPart,assembly:readonly BuildPart[]=[
   // Recess end plates slightly inside shells. Flush end caps on stacked parts
   // occupy the same depth plane and produce the dark triangular z-fighting seen in flight.
   const addInsetEndCap=(radius:number,y:number,top:boolean,m:THREE.Material=mat)=>{
-   const cap=add(new THREE.CircleGeometry(Math.max(.001,radius-.004),48),m,new THREE.Vector3(0,y,0));
+   const cap=add(new THREE.CircleGeometry(Math.max(.001,radius),48),m,new THREE.Vector3(0,y,0));
    cap.rotation.x=top?-Math.PI/2:Math.PI/2;
    return cap;
   };
@@ -332,17 +332,15 @@ export function createBuildPartModel(p:BuildPart,assembly:readonly BuildPart[]=[
    const seam=new THREE.MeshStandardMaterial({color:0x536b7d,roughness:.36,metalness:.68});
    const topRadius=Math.max(.08,Math.min(.9,p.topRadius??.44)),bottomRadius=Math.max(.08,Math.min(.9,p.bottomRadius??.44)),height=Math.max(.25,Math.min(3,p.height??.96)),half=height/2;
    add(new THREE.CylinderGeometry(topRadius,bottomRadius,height,48,12,true),alloy);
-   addInsetEndCap(topRadius,half-.012,true,alloy);addInsetEndCap(bottomRadius,-half+.012,false,alloy);
+   addInsetEndCap(topRadius,half-.002,true,alloy);addInsetEndCap(bottomRadius,-half+.002,false,alloy);
    for(const t of [.16,.5,.84]){const y=(t-.5)*height,radius=bottomRadius+(topRadius-bottomRadius)*t;const band=add(new THREE.TorusGeometry(radius+.006,.014,8,48),seam,new THREE.Vector3(0,y,0));band.rotation.x=Math.PI/2;}
-   const topRim=add(new THREE.TorusGeometry(topRadius,.018,8,48),seam,new THREE.Vector3(0,half,0));topRim.rotation.x=Math.PI/2;
-   const bottomRim=add(new THREE.TorusGeometry(bottomRadius,.018,8,48),seam,new THREE.Vector3(0,-half,0));bottomRim.rotation.x=Math.PI/2;
   }
   else if(p.kind==="nose-cone"||isFairingKind(p.kind)){
    const base=Math.max(.08,Math.min(.9,p.bottomRadius??.44)),height=Math.max(.25,Math.min(3,p.height??defaultFairingHeight(p.kind)));
    const shell=new THREE.MeshStandardMaterial({color:s.color,roughness:.38,metalness:.28,side:THREE.DoubleSide});
    if(p.kind==="nose-cone"){
     add(new THREE.ConeGeometry(base,height,48,12,true),shell);
-    addInsetEndCap(base,-height/2+.012,false,shell);
+    addInsetEndCap(base,-height/2+.002,false,shell);
    }
    else if(p.kind==="conical-fairing")add(new THREE.CylinderGeometry(.018,base,height,48,12,false),shell);
    else if(p.kind==="interstage-fairing"){
@@ -353,7 +351,7 @@ export function createBuildPartModel(p:BuildPart,assembly:readonly BuildPart[]=[
     add(new THREE.LatheGeometry(points,48),shell);
     if(p.kind==="clam-shell-fairing"){const seam=new THREE.MeshStandardMaterial({color:0x536b7d,metalness:.55});for(const side of [-1,1])add(new THREE.CylinderGeometry(.008,.008,height*.82,8),seam,new THREE.Vector3(side*base*.7,0,0));}
    }
-   const rim=add(new THREE.TorusGeometry(base,.018,8,48),new THREE.MeshStandardMaterial({color:0x536b7d,metalness:.65}),new THREE.Vector3(0,-height/2,0));rim.rotation.x=Math.PI/2;
+   if(p.kind!=="nose-cone"){const rim=add(new THREE.TorusGeometry(base,.018,8,48),new THREE.MeshStandardMaterial({color:0x536b7d,metalness:.65}),new THREE.Vector3(0,-height/2,0));rim.rotation.x=Math.PI/2;}
   }
   else if(p.kind==="airbrake"){
    const metal=new THREE.MeshStandardMaterial({color:0xb78b68,metalness:.55,roughness:.42});add(new THREE.BoxGeometry(.7,.08,.5),metal);for(const side of [-1,1]){const panel=add(new THREE.BoxGeometry(.06,.42,.5),metal,new THREE.Vector3(side*.31,.22,0));panel.rotation.z=side*.22;}
@@ -381,7 +379,7 @@ export function createBuildPartModel(p:BuildPart,assembly:readonly BuildPart[]=[
    const topRadius=Math.max(.08,Math.min(.9,p.topRadius??.28)),bottomRadius=Math.max(.08,Math.min(.9,p.bottomRadius??.28)),height=.28,half=height/2;
    const shell=new THREE.MeshStandardMaterial({color:p.kind==="remote-control"?0x718fa0:0x9baab4,roughness:.36,metalness:.68}),trim=new THREE.MeshStandardMaterial({color:p.kind==="remote-control"?0x29495b:0x344d5e,roughness:.3,metalness:.8}),detail=new THREE.MeshStandardMaterial({color:p.kind==="remote-control"?0x4bb6d4:0xcbd5db,emissive:p.kind==="remote-control"?0x103c4b:0x000000,emissiveIntensity:.45,roughness:.24,metalness:.55});
    add(new THREE.CylinderGeometry(topRadius,bottomRadius,height,40,4,true),shell);
-   addInsetEndCap(topRadius,half-.012,true,shell);addInsetEndCap(bottomRadius,-half+.012,false,shell);
+   addInsetEndCap(topRadius,half-.002,true,shell);addInsetEndCap(bottomRadius,-half+.002,false,shell);
    for(const [y,radius] of [[-half,bottomRadius],[half,topRadius]] as const){const rim=add(new THREE.TorusGeometry(radius,.014,8,40),trim,new THREE.Vector3(0,y,0));rim.rotation.x=Math.PI/2;}
    const band=add(new THREE.TorusGeometry((topRadius+bottomRadius)/2,.012,8,40),trim);band.rotation.x=Math.PI/2;
    if(p.kind==="remote-control"){add(new THREE.CylinderGeometry(topRadius*.22,topRadius*.22,.018,16),detail,new THREE.Vector3(0,half+.009,0));for(let i=0;i<3;i++)add(new THREE.SphereGeometry(.018,8,6),new THREE.MeshStandardMaterial({color:[0x58d6ad,0xe7bd62,0x70aee0][i],emissive:[0x145a43,0x624b18,0x183c62][i]}),new THREE.Vector3((i-1)*topRadius*.32,0,bottomRadius+.008));}
