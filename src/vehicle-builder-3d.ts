@@ -410,6 +410,20 @@ export function createBuildPartModel(p:BuildPart,assembly:readonly BuildPart[]=[
    for(const [x,y,z,axis] of [[0,.16,0,"y"],[0,-.16,0,"y"],[.16,0,0,"x"],[-.16,0,0,"x"],[0,0,.16,"z"],[0,0,-.16,"z"]] as [number,number,number,string][]){const socket=add(new THREE.CylinderGeometry(.09,.09,.12,8),dark,new THREE.Vector3(x,y,z));if(axis==="x")socket.rotation.z=Math.PI/2;else if(axis==="z")socket.rotation.x=Math.PI/2;}
   }
   if(p.kind!="fuel-line")g.position.set(p.x??0,p.y??0,p.z??0);g.rotation.set(p.rx??0,p.ry??0,p.rz??0);
+  // Normalize every generated part mesh after all specialized materials and child meshes exist.
+  // Custom LatheGeometry profiles and per-part materials must receive the same visibility rules
+  // as the shared default material, not just the top-level craft group.
+  g.traverse(object=>{
+   if(!(object instanceof THREE.Mesh))return;
+   object.frustumCulled=false;
+   object.geometry.computeVertexNormals();
+   const materials=Array.isArray(object.material)?object.material:[object.material];
+   for(const material of materials){
+    material.side=THREE.DoubleSide;
+    material.shadowSide=THREE.DoubleSide;
+    material.needsUpdate=true;
+   }
+  });
   return g;
  }
 
