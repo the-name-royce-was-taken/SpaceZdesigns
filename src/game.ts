@@ -245,7 +245,7 @@ function launchpad(){
  <p id="flight-note">PREFLIGHT COMPLETE / build-specific mass, inertia, propulsion and aerodynamic model loaded.</p>
  </div></div>`;
 
- const canvas=$("#flight-3d-canvas",root) as HTMLCanvasElement,renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:"low-power",logarithmicDepthBuffer:true});flightRenderer=renderer;renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.setSize(canvas.clientWidth,canvas.clientHeight,false);
+ const canvas=$("#flight-3d-canvas",root) as HTMLCanvasElement,renderer=new THREE.WebGLRenderer({canvas,antialias:true,powerPreference:"low-power",logarithmicDepthBuffer:true});flightRenderer=renderer;renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.setSize(canvas.clientWidth,canvas.clientHeight,false);renderer.shadowMap.enabled=true;
  const scene=new THREE.Scene();scene.background=new THREE.Color(0x050d18);
  const impactEffects:{mesh:THREE.Mesh;velocity:THREE.Vector3;life:number;duration:number;kind:"fire"|"smoke"|"spark"}[]=[];let explosionTriggered=false;
  const spawnImpactExplosion=(position:THREE.Vector3,impactSpeed:number)=>{
@@ -264,7 +264,8 @@ function launchpad(){
  };
 
  const camera=new THREE.PerspectiveCamera(48,canvas.clientWidth/canvas.clientHeight,1e-10,80);camera.position.set(10,13,24);
- scene.add(new THREE.HemisphereLight(0xd9efff,0x26313b,1.5));const sun=new THREE.DirectionalLight(0xffefcf,2.6);sun.position.set(-18,28,22);scene.add(sun);
+ // Match the VAB craft-lighting rig so flight uses the same part appearance; only the environment and craft transforms differ.
+ scene.add(new THREE.HemisphereLight(0xc5e6ff,0x263448,2));const sun=new THREE.DirectionalLight(0xffedcf,3);sun.position.set(5,10,7);sun.castShadow=true;scene.add(sun);
  const group=makeRocket(launchParts);group.scale.setScalar(1e-6);group.updateMatrixWorld(true);
 // Flight views can expose the reverse side of custom part geometry; keep every craft surface visible from either side.
 group.traverse(object=>{if(!(object instanceof THREE.Mesh))return;
