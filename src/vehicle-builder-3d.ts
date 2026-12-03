@@ -320,10 +320,10 @@ export function createBuildPartModel(p:BuildPart,assembly:readonly BuildPart[]=[
    const dark=new THREE.MeshStandardMaterial({color:0x435b6c,roughness:.28,metalness:.55});
    const glass=new THREE.MeshStandardMaterial({color:0x4bb6d4,roughness:.18,metalness:.58});
    add(new THREE.CylinderGeometry(.43,.49,.62,32,3,true),shell,new THREE.Vector3(0,-.08,0));
-   addInsetEndCap(.43,-.08+.31-.012,true,shell);addInsetEndCap(.49,-.08-.31+.012,false,shell);
+   addInsetEndCap(.43,-.08+.31-.002,true,shell);addInsetEndCap(.49,-.08-.31+.002,false,shell);
    const noseMaterial=new THREE.MeshStandardMaterial({color:0xcbd7df,roughness:.3,metalness:.38});
    add(new THREE.ConeGeometry(.43,.52,32,3,true),noseMaterial,new THREE.Vector3(0,.49,0));
-   addInsetEndCap(.43,.49-.26+.012,false,noseMaterial);
+   addInsetEndCap(.43,.49-.26+.002,false,noseMaterial);
    add(new THREE.SphereGeometry(.135,24,16),glass,new THREE.Vector3(0,.02,.425));
    add(new THREE.CylinderGeometry(.49,.49,.08,32),dark,new THREE.Vector3(0,-.405,0));
   }
