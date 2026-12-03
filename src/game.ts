@@ -193,7 +193,13 @@ function disposeTrackingScene(){document.body.classList.remove("tracking-map-ope
 function makeRocket(parts:BuildPart[]=craft.parts):THREE.Group{
  const vehicle=new THREE.Group(),enginePlumes:THREE.Group[]=[],engineGimbals:THREE.Group[]=[],rcsPlumes:THREE.Mesh[]=[],solarAssemblies:{group:number;partId:string;hinge:THREE.Group;deployed:boolean}[]=[],activationParts:{group:number;kind:BuildPart["kind"];object:THREE.Group;plume?:THREE.Mesh;hinge?:THREE.Group}[]=[];
  for(const part of parts){
-  const model=createBuildPartModel(part,parts);vehicle.add(model);
+  const model=createBuildPartModel(part,parts);
+  // Flight craft are rendered at 1e-6 scale with a close chase camera. Sampling
+  // their own shadow map at that scale creates camera-dependent shadow acne that
+  // looks like missing or changing faces. Keep casting shadows onto the launch
+  // environment, but do not receive self-shadows on the tiny craft meshes.
+  model.traverse(object=>{if(object instanceof THREE.Mesh)object.receiveShadow=false;});
+  vehicle.add(model);
   if(part.kind==="engine"){
    const engineModel=model.children.find(child=>child instanceof THREE.Group) as THREE.Group|undefined;
    const nozzle=engineModel?.userData.gimbalPivot as THREE.Group|undefined;
