@@ -263,7 +263,11 @@ function launchpad(){
   }
  };
 
- const camera=new THREE.PerspectiveCamera(48,canvas.clientWidth/canvas.clientHeight,1e-10,80);camera.position.set(10,13,24);
+ // The craft is rendered at 1e-6 scale. A near plane of 1e-10 with an 80-unit far plane
+ // wastes depth precision across an enormous range and makes adjacent shell faces
+ // flicker or appear to change shape as the camera orbits and zooms. Keep the flight
+ // camera clipping range close to the actual scene while still containing the Earth.
+ const camera=new THREE.PerspectiveCamera(48,canvas.clientWidth/canvas.clientHeight,1e-7,20);camera.position.set(10,13,24);
  // Match the VAB craft-lighting rig so flight uses the same part appearance; only the environment and craft transforms differ.
  scene.add(new THREE.HemisphereLight(0xc5e6ff,0x263448,2));const sun=new THREE.DirectionalLight(0xffedcf,3);sun.position.set(5,10,7);sun.castShadow=true;scene.add(sun);
  const group=makeRocket(launchParts);group.scale.setScalar(1e-6);group.updateMatrixWorld(true);
